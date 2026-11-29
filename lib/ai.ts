@@ -474,3 +474,68 @@ export async function extractBib(input: { title: string; text: string }) {
   if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
   return response.parsed_output;
 }
+
+// ── 소비자 후기 분류 (논문 Ⅳ장 예비 분석): 후기 원문만 근거 ──────────────────────
+const VALUE_AREA_ENUM = ["건강관리", "안전성", "기능성", "신뢰", "편의성", "삶의 질"] as const;
+const CodedSchema = (what: string) =>
+  z.object({
+    label: z.string().describe(`${what}를 한국어 짧은 명사구(2~10자)로. 후기에 언급이 없으면 빈 문자열`),
+    quote: z.string().describe("근거가 된 후기 원문 문장을 한 글자도 바꾸지 않고 그대로 복사 (번역하지 말 것). 없으면 빈 문자열"),
+  });
+const ReviewSchema = z.object({
+  motive: CodedSchema("구매 동기 (예: 수면 개선, 스트레스 완화, 선물, 지인 추천)"),
+  criteria: CodedSchema("제품 선택 기준 (예: 성분, 원산지, 가격, 브랜드, 함량)"),
+  info: CodedSchema("정보 탐색·신뢰 (예: 후기 참고, 전문가 추천, 인증 확인, 광고)"),
+  experience: CodedSchema("이용 경험·평가 (예: 잠드는 시간 단축, 효과 없음, 맛 불만)").extend({
+    sentiment: z.enum(["만족", "불만족", "혼합", "없음"]).describe("이용 평가가 만족/불만족/둘 다/언급 없음"),
+  }),
+  values: z
+    .array(
+      z.object({
+        area: z.enum(VALUE_AREA_ENUM),
+        quote: z.string().describe("이 가치지향의 근거가 된 후기 원문 문장 그대로 (번역 금지)"),
+      })
+    )
+    .describe("후기 원문에 근거가 있는 웰니스 가치지향만 (여러 개 가능, 없으면 빈 배열)"),
+  translation: z.string().describe("후기가 중국어면 자연스러운 한국어 번역, 한국어 후기면 빈 문자열"),
+  ad: z.object({
+    suspect: z.boolean().describe("광고·협찬·체험단·대가성 후기로 보이면 true"),
+    reason: z.string().describe("그렇게 본 까닭 (원문 단서). 아니면 빈 문자열"),
+  }),
+});
+export type ReviewAiCoding = z.infer<typeof ReviewSchema>;
+
+const REVIEW_SYSTEM = `너는 한·중 수면 건강식품 소비자 후기를 질적으로 코딩하는 연구 보조자다.
+후기 원문에 실제로 쓰여 있는 내용만 근거로 분류한다. 추측·일반 상식·제품 정보로 채우지 않는다.
+
+[규칙]
+- 각 항목의 quote 는 후기 원문에서 한 문장(또는 구절)을 한 글자도 바꾸지 않고 그대로 복사한다. 중국어 후기라도 quote 는 중국어 원문 그대로 쓴다.
+- 원문에 근거가 없으면 label 과 quote 를 모두 빈 문자열로 둔다. 근거 없는 분류는 하지 않는다.
+- 웰니스 가치지향 6영역 (원문 근거가 있을 때만, 여러 개 가능):
+  건강관리 = 수면·컨디션·건강을 스스로 관리하려는 지향 / 안전성 = 부작용·성분 안전·의존성 걱정과 확인 /
+  기능성 = 효과·효능·성분 함량에 대한 기대와 평가 / 신뢰 = 브랜드·인증·전문가·다른 사람 후기에 대한 믿음 /
+  편의성 = 먹기 쉬움·휴대·구매·가격 접근성 / 삶의 질 = 휴식·기분·일상과 삶의 만족 향상
+- 광고 의심: "협찬", "체험단", "제공받아", "원고료", "광고", "合作", "赞助", "广告", "推广", 과장된 홍보 문구·할인 코드 등 단서가 있으면 suspect=true 와 그 단서를 reason 에 적는다. 단서가 없으면 false.
+- label 은 한국어로 짧게 쓴다.`;
+
+export async function classifyReview(input: { text: string; country: string; platform: string; product: string }) {
+  const client = await getClient();
+  const chinese = input.country === "중국" || (/[一-鿿]{4,}/.test(input.text) && !/[가-힣]/.test(input.text));
+  const response = await client.messages.parse({
+    model: AI_MODEL,
+    max_tokens: 3000,
+    output_config: { effort: "low", format: zodOutputFormat(ReviewSchema) },
+    system: REVIEW_SYSTEM,
+    messages: [
+      {
+        role: "user",
+        content: `[국가] ${input.country || "모름"} [플랫폼] ${input.platform || "모름"} [제품] ${input.product || "모름"}\n\n[후기 원문]\n${input.text.slice(0, 4000)}${
+          chinese ? "\n\n※ 이 후기는 중국어다. translation 칸에 후기 전체의 한국어 번역을 반드시 쓴다. quote 는 중국어 원문 그대로 둔다." : ""
+        }`,
+      },
+    ],
+  });
+  if (response.stop_reason === "refusal") throw new Error("AI가 이 후기는 분류하지 않겠다고 했어요.");
+  if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요.");
+  return response.parsed_output;
+}
