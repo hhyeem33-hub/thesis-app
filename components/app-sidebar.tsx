@@ -18,6 +18,7 @@ import {
   Sparkles,
   Target,
   MessageSquareQuote,
+  ScrollText,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import {
@@ -42,6 +43,7 @@ const menuGroups = [
       { title: "대시보드", href: "/dashboard", icon: LayoutDashboard },
       { title: "프로젝트", href: "/projects", icon: FolderKanban },
       { title: "글쓰기", href: "/write", icon: NotebookPen },
+      { title: "최종 원고", href: "/final", icon: ScrollText },
       { title: "소비자 후기 분석", href: "/reviews", icon: MessageSquareQuote },
     ],
   },
