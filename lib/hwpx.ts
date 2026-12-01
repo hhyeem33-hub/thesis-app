@@ -90,9 +90,9 @@ export async function buildHwpx(
   doc: ThesisDoc,
   sources: Awaited<ReturnType<typeof getSources>>,
   templateId: string | null,
-  opts: { lineSpacing?: number } = {}
+  opts: { lineSpacing?: number; toc?: boolean } = {}
 ): Promise<Buffer> {
-  const manuscript = hwpxManuscript(doc, sources);
+  const manuscript = { ...hwpxManuscript(doc, sources), toc: opts.toc ?? true };
   // 온라인(버셀)에는 파이썬이 없어서 같은 일을 하는 TypeScript 판으로 (기본 외대 양식만)
   if (ONLINE) return buildHwpxJs(manuscript, opts);
 

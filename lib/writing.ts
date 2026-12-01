@@ -90,3 +90,6 @@ export const STAGE_HINT: Record<Stage, string> = {
   "양식 적용": "출력 탭에서 HWPX·DOCX·PDF 중 하나로 내보냄",
   "최종 확인": "‘최종 원고’ 화면에서 끝까지 읽고 ‘최종 확인 완료’를 누름",
 };
+
+/** 목차 기본값: 분량 설정이 학위논문일 때만 켬 (학술지 논문·연구보고서는 보통 목차가 없음) */
+export const tocDefault = (doc: { plan?: { kind: string } }) => doc.plan?.kind === "thesis";

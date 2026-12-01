@@ -17,11 +17,11 @@ export const HWPX_SPACING = [
 ] as const;
 
 /** 저장한 원고를 hwpx 로 내려받기 (내 컴퓨터·온라인). 성공하면 파일 이름, 실패하면 오류 문장 */
-export async function downloadHwpx(projectId: string, templateId: string, lineSpacing = 0): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+export async function downloadHwpx(projectId: string, templateId: string, lineSpacing = 0, toc?: boolean): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   const res = await fetch("/api/hwpx/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, templateId: templateId || null, lineSpacing: lineSpacing || null }),
+    body: JSON.stringify({ projectId, templateId: templateId || null, lineSpacing: lineSpacing || null, toc }),
   });
   if (!res.ok) {
     const { error } = (await res.json()) as { error: string };

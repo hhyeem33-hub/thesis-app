@@ -22,12 +22,15 @@ export function FinalExport({
   references,
   online,
   disabled,
+  toc,
 }: {
   doc: ExportDoc;
   projectId: string;
   references: string[];
   online: boolean;
   disabled?: boolean;
+  /** 목차 넣기 (최종 원고 화면의 켜기/끄기) */
+  toc: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Format | null>(null);
@@ -50,7 +53,7 @@ export function FinalExport({
 
   async function run(f: Format) {
     if (busy) return;
-    const o = outline(doc, references);
+    const o = outline(doc, references, { toc });
     setBusy(f);
     try {
       if (f === "pdf") {
@@ -61,7 +64,7 @@ export function FinalExport({
       else if (f === "html") saveBlob(new Blob([toHtml(o)], { type: "text/html;charset=utf-8" }), exportName(o.title, "html"));
       else if (f === "md") saveBlob(new Blob([toMarkdown(o)], { type: "text/markdown;charset=utf-8" }), exportName(o.title, "md"));
       else {
-        const r = await downloadHwpx(projectId, "", spacing);
+        const r = await downloadHwpx(projectId, "", spacing, toc);
         if (!r.ok) {
           toast.error("한글 파일을 만들지 못했어요", { description: r.error });
           return;

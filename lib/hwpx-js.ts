@@ -22,6 +22,8 @@ export type HwpxManuscript = {
   author_note?: string;
   abstract?: string;
   keywords?: string;
+  /** 목차를 넣을지 (없으면 넣음 — 파이썬 판과 같음) */
+  toc?: boolean;
   chapters: { title: string; blocks: HwpxBlock[]; sections: { title: string; blocks: HwpxBlock[]; subsections: { title: string; blocks: HwpxBlock[] }[] }[] }[];
   references: string[];
 };
@@ -147,6 +149,27 @@ class Builder {
     this.add(name);
     this.add(this.proto("blank"));
 
+    // 목차 (m.toc 가 false 면 뺌): 제목·이름 아래, 국문 초록 위. 장 / 절(한 칸) / 목(두 칸) / 참고문헌
+    if (m.toc !== false) {
+      const toc = this.proto("toc");
+      const cell = all(toc, "tc").find((tc) => kid(tc, "cellAddr").getAttribute("rowAddr") === "2")!;
+      const sub = kid(cell, "subList");
+      const lineProto = kid(sub, "p");
+      for (const p of kids(sub)) sub.removeChild(p);
+      const line = (text: string) => sub.appendChild(setText(lineProto.cloneNode(true) as El, text));
+      m.chapters.forEach((ch, c0) => {
+        line(`${c0 + 1}. ${ch.title}`);
+        (ch.sections ?? []).forEach((sec, s0) => {
+          line(`  ${c0 + 1}.${s0 + 1}. ${sec.title}`);
+          (sec.subsections ?? []).forEach((s3, t0) => line(`    ${c0 + 1}.${s0 + 1}.${t0 + 1} ${s3.title}`));
+        });
+      });
+      if (m.references?.length) line("참고문헌");
+      this.add(toc);
+      this.add(this.proto("blank"));
+      this.add(this.proto("after_toc"));
+    }
+
     const abstract = (m.abstract ?? "").trim();
     const keywords = (m.keywords ?? "").trim();
     if (abstract || keywords) {
@@ -156,16 +179,6 @@ class Builder {
       if (keywords) this.body(`주제어: ${keywords}`);
       this.add(this.proto("blank"));
     }
-
-    const toc = this.proto("toc");
-    const cell = all(toc, "tc").find((tc) => kid(tc, "cellAddr").getAttribute("rowAddr") === "2")!;
-    const sub = kid(cell, "subList");
-    const lineProto = kid(sub, "p");
-    for (const p of kids(sub)) sub.removeChild(p);
-    m.chapters.forEach((ch, i) => sub.appendChild(setText(lineProto.cloneNode(true) as El, `${i + 1}. ${ch.title}`)));
-    this.add(toc);
-    this.add(this.proto("blank"));
-    this.add(this.proto("after_toc"));
   }
 
   /** 본문 문단: "[^각주 내용]" 은 그 자리에 각주로 들어간다 (각주 안 대괄호는 한 겹까지) */

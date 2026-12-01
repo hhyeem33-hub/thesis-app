@@ -5,7 +5,7 @@ import type { Footnote, ThesisDoc } from "./types";
 // 글쓰기 원고 → 출력용 구조 (HTML · Markdown · PDF(인쇄) · Word 공용)
 // 장 "# " → 1. / 절 "## " → 1.1. / 목 "### " → 1.1.1, 각주 [^id] → 본문 순서 번호
 
-export type ExportDoc = Pick<ThesisDoc, "title" | "author" | "affiliation" | "body" | "footnotes" | "abstract" | "keywords">;
+export type ExportDoc = Pick<ThesisDoc, "title" | "author" | "affiliation" | "body" | "footnotes" | "abstract" | "keywords" | "plan">;
 
 /** 글자와 각주 번호가 번갈아 나온다 */
 export type Parts = (string | { note: number })[];
@@ -30,9 +30,19 @@ export type Outline = {
   /** 본문 순서대로의 각주 글 */
   notes: string[];
   references: string[];
+  /** 목차를 넣을지 (제목·저자 아래, 국문 초록 위) */
+  toc: boolean;
 };
 
-export function outline(doc: ExportDoc, references: string[]): Outline {
+/** 목차 줄: 장(#)·절(##)·목(###) 제목 + 참고문헌. num 은 본문과 같은 번호(1. / 1.1. / 1.1.1) */
+export function tocEntries(o: Pick<Outline, "blocks" | "references">) {
+  const out: { level: 0 | 1 | 2; num: string; text: string }[] = [];
+  for (const b of o.blocks) if (b.kind === "heading") out.push({ level: b.level, num: b.num, text: b.text });
+  if (o.references.length) out.push({ level: 0, num: "", text: "참고문헌" });
+  return out;
+}
+
+export function outline(doc: ExportDoc, references: string[], opts: { toc?: boolean } = {}): Outline {
   const numbers = footnoteNumbers(doc.body);
   const fnText = new Map(doc.footnotes.map((f) => [f.id, f.text]));
   const notes: string[] = [];
@@ -81,6 +91,7 @@ export function outline(doc: ExportDoc, references: string[]): Outline {
     blocks,
     notes,
     references,
+    toc: !!opts.toc,
   };
 }
 
@@ -141,7 +152,13 @@ export function toHtml(o: Outline, opts: { print?: boolean } = {}) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(o.title)}</title>
 <style>
-  @page { size: A4; margin: 30mm 30mm 25mm; }
+  @page { size: A4; margin: 30mm 30mm 25mm; @bottom-center { content: counter(page); font-size: 9pt; color: #555; } }
+  .toc { margin: 0 0 2rem; }
+  .toc h2 { text-align: center; letter-spacing: .5em; font-size: 12pt; margin: 0 0 .8rem; }
+  .toc p { text-indent: 0; margin: 0 0 .15rem; text-align: left; }
+  .toc .l0 { font-weight: bold; margin-top: .4rem; }
+  .toc .l1 { padding-left: 1.5em; }
+  .toc .l2 { padding-left: 3em; font-size: 9.5pt; }
   body { font-family: "HCR Batang", "함초롬바탕", "Batang", "바탕", "Noto Serif KR", serif; font-size: 10.5pt; line-height: 1.8; color: #222; max-width: 160mm; margin: 2rem auto; padding: 0 1rem; }
   h1 { font-size: 16pt; text-align: center; margin: 0 0 .4rem; }
   .byline { text-align: center; margin-bottom: 2rem; color: #555; }
@@ -169,6 +186,7 @@ export function toHtml(o: Outline, opts: { print?: boolean } = {}) {
 <body>
 <h1>${esc(o.title)}</h1>
 ${byline ? `<p class="byline">${byline}</p>` : ""}
+${o.toc ? tocHtml(o) : ""}
 ${abstractHtml(o)}
 ${body}
 ${notes}
@@ -178,6 +196,13 @@ ${refs}
 }
 
 const md = (parts: Parts) => parts.map((p) => (typeof p === "string" ? p : `[^${p.note}]`)).join("");
+
+/** 목차 (HTML·PDF): 장은 굵게, 절은 한 칸, 목은 두 칸 들여쓰기 */
+function tocHtml(o: Outline) {
+  return `<section class="toc"><h2>목 차</h2>${tocEntries(o)
+    .map((e) => `<p class="l${e.level}">${esc([e.num, e.text].filter(Boolean).join(" "))}</p>`)
+    .join("")}</section>`;
+}
 
 /** 국문 초록·주제어 (HTML·PDF) */
 function abstractHtml(o: Outline) {
@@ -194,6 +219,11 @@ export function toMarkdown(o: Outline) {
   const lines = [`# ${o.title}`, ""];
   const byline = [o.author, o.affiliation].filter(Boolean).join(" · ");
   if (byline) lines.push(`*${byline}*`, "");
+  if (o.toc) {
+    lines.push("## 목 차", "");
+    for (const e of tocEntries(o)) lines.push(`${"  ".repeat(e.level)}- ${[e.num, e.text].filter(Boolean).join(" ")}`);
+    lines.push("");
+  }
   if (o.abstract) lines.push("## 국문 초록", "", o.abstract, "");
   if (o.keywords) lines.push(`**주제어**: ${o.keywords}`, "");
   for (const b of o.blocks) {
@@ -222,12 +252,15 @@ export async function toDocx(o: Outline): Promise<Blob> {
     AlignmentType,
     BorderStyle,
     Document,
+    Footer,
     FootnoteReferenceRun,
     HeadingLevel,
     Packer,
+    PageNumber,
     Paragraph,
     Table,
     TableCell,
+    TableOfContents,
     TableRow,
     TextRun,
     VerticalAlign,
@@ -267,11 +300,18 @@ export async function toDocx(o: Outline): Promise<Blob> {
       ),
     });
   };
-  const children: (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] = [
+  const children: (InstanceType<typeof Paragraph> | InstanceType<typeof Table> | InstanceType<typeof TableOfContents>)[] = [
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: o.title, bold: true, size: 32, font: FONT })] }),
   ];
   const byline = [o.author, o.affiliation].filter(Boolean).join(" · ");
   if (byline) children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 400 }, children: [new TextRun({ text: byline, size: 21, font: FONT })] }));
+  // 목차: 워드의 진짜 목차(필드) — 열 때 ‘필드 업데이트’를 누르면 쪽 번호가 채워진다
+  if (o.toc)
+    children.push(
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 160 }, children: [new TextRun({ text: "목 차", bold: true, size: 24, font: FONT })] }),
+      new TableOfContents("목 차", { hyperlink: true, headingStyleRange: "1-3" }),
+      new Paragraph({ spacing: { after: 300 }, children: [] })
+    );
   if (o.abstract || o.keywords) {
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 120 }, children: [new TextRun({ text: "국문 초록", bold: true, size: 22, font: FONT })] }));
     for (const p of o.abstract.split(/\n\s*\n/).filter((x) => x.trim()))
@@ -320,7 +360,13 @@ export async function toDocx(o: Outline): Promise<Blob> {
   }
   if (o.references.length) {
     children.push(
-      new Paragraph({ pageBreakBefore: true, alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: "참고문헌", bold: true, size: 26, font: FONT })] })
+      new Paragraph({
+        heading: HeadingLevel.HEADING_1,
+        pageBreakBefore: true,
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 200 },
+        children: [new TextRun({ text: "참고문헌", bold: true, size: 26, font: FONT, color: "000000" })],
+      })
     );
     for (const r of o.references)
       children.push(new Paragraph({ indent: { left: 400, hanging: 400 }, spacing: { after: 80 }, children: [new TextRun({ text: r, size: 19, font: FONT })] }));
@@ -333,7 +379,19 @@ export async function toDocx(o: Outline): Promise<Blob> {
     creator: o.author || "논문작업실",
     title: o.title,
     footnotes,
-    sections: [{ properties: { page: { margin: { top: 1701, bottom: 1417, left: 1701, right: 1701 } } }, children }],
+    features: o.toc ? { updateFields: true } : undefined,
+    sections: [
+      {
+        properties: { page: { margin: { top: 1701, bottom: 1417, left: 1701, right: 1701 } } },
+        // 쪽 번호 (아래 가운데)
+        footers: {
+          default: new Footer({
+            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], size: 18, font: FONT })] })],
+          }),
+        },
+        children,
+      },
+    ],
   });
   return Packer.toBlob(doc);
 }

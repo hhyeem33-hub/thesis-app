@@ -180,6 +180,26 @@ class ThesisBuilder:
         self.add(name)
         self.add(self.proto("blank"))
 
+        # 목차 (m["toc"] 가 False 면 뺌): 제목·이름 아래, 국문 초록 위. 장 / 절(한 칸) / 목(두 칸) / 참고문헌
+        if m.get("toc", True):
+            toc = self.proto("toc")
+            cell = next(tc for tc in toc.iter(q("tc")) if tc.find(q("cellAddr")).get("rowAddr") == "2")
+            sub = cell.find(q("subList"))
+            line_proto = sub.find(q("p"))
+            for p in list(sub):
+                sub.remove(p)
+            for ci, ch in enumerate(m["chapters"], 1):
+                sub.append(set_text(copy.deepcopy(line_proto), f"{ci}. {ch['title']}"))
+                for si, sec in enumerate(ch.get("sections", []), 1):
+                    sub.append(set_text(copy.deepcopy(line_proto), f"  {ci}.{si}. {sec['title']}"))
+                    for ti, s3 in enumerate(sec.get("subsections", []), 1):
+                        sub.append(set_text(copy.deepcopy(line_proto), f"    {ci}.{si}.{ti} {s3['title']}"))
+            if m.get("references"):
+                sub.append(set_text(copy.deepcopy(line_proto), "참고문헌"))
+            self.add(toc)
+            self.add(self.proto("blank"))
+            self.add(self.proto("after_toc"))
+
         # 국문 초록·주제어 (원고에 있을 때만): 제목은 참고문헌 제목 문단 모양, 내용은 본문 문단
         abstract = (m.get("abstract") or "").strip()
         keywords = (m.get("keywords") or "").strip()
@@ -192,18 +212,6 @@ class ThesisBuilder:
             if keywords:
                 self.body(f"주제어: {keywords}")
             self.add(self.proto("blank"))
-
-        toc = self.proto("toc")
-        cell = next(tc for tc in toc.iter(q("tc")) if tc.find(q("cellAddr")).get("rowAddr") == "2")
-        sub = cell.find(q("subList"))
-        line_proto = sub.find(q("p"))
-        for p in list(sub):
-            sub.remove(p)
-        for i, ch in enumerate(m["chapters"], 1):
-            sub.append(set_text(copy.deepcopy(line_proto), f"{i}. {ch['title']}"))
-        self.add(toc)
-        self.add(self.proto("blank"))
-        self.add(self.proto("after_toc"))
 
     # 본문 문단: "[^각주 내용]" 은 그 자리에 각주로 들어간다
     def body(self, text: str) -> None:

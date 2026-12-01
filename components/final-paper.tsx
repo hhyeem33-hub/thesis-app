@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import { FinalExport } from "@/components/final-export";
@@ -9,7 +9,7 @@ import { buildReferences } from "@/lib/bib";
 import { outline, tableCaption, type Block, type Parts } from "@/lib/export-doc";
 import type { Bib, Source, ThesisDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { chapterChars, DOC_KIND_LABEL, missingBib } from "@/lib/writing";
+import { chapterChars, DOC_KIND_LABEL, missingBib, tocDefault } from "@/lib/writing";
 
 // 최종 원고 화면 (/final): 글쓰기에 저장된 원고만으로 A4 학술 논문 모양을 그린다. 내용은 하나도 만들어 넣지 않는다.
 // 장 Ⅰ. Ⅱ. / 절 1.1 / 목 1.1.1 · 문단 첫 줄 들여쓰기·양쪽 정렬·명조 계열 · 각주는 장 끝에 모음 · 참고문헌 맨 끝
@@ -94,12 +94,21 @@ export function FinalPaper({
   const written = chapterChars(doc.body);
   const byId = new Map(sources.map((s) => [s.id, s]));
   const empty = !doc.title.trim() && !doc.body.trim();
+  // 목차: 기본은 분량 설정이 학위논문일 때만 켬 (학술지 논문은 보통 목차가 없음)
+  const [toc, setToc] = useState(() => tocDefault(doc));
+  // 목차 줄: 장 Ⅰ. (굵게) / 절 1.1 (한 칸) / 목 1.1.1 (두 칸) / 참고문헌
+  const tocLines: { level: 0 | 1 | 2; label: string }[] = [];
+  let chNo = 0;
+  for (const b of o.blocks)
+    if (b.kind === "heading")
+      tocLines.push({ level: b.level, label: b.level === 0 ? `${roman(++chNo)}. ${b.text}` : `${b.num.replace(/.$/, "")} ${b.text}` });
+  if (refs.length) tocLines.push({ level: 0, label: "참고문헌" });
 
   return (
     <div className="flex flex-col gap-4">
       {/* 인쇄할 때는 이 종이만 나오게 */}
       <style>{`
-        @page { size: A4; margin: 25mm 25mm 22mm; }
+        @page { size: A4; margin: 25mm 25mm 22mm; @bottom-center { content: counter(page); font-family: serif; font-size: 9pt; color: #444; } }
         @media print {
           body * { visibility: hidden !important; }
           #final-paper, #final-paper * { visibility: visible !important; }
@@ -114,7 +123,11 @@ export function FinalPaper({
           <Printer />
           PDF로 저장(인쇄)
         </Button>
-        <FinalExport doc={doc} projectId={projectId} references={refs.map((r) => r.text)} online={online} disabled={empty} />
+        <FinalExport doc={doc} projectId={projectId} references={refs.map((r) => r.text)} online={online} disabled={empty} toc={toc} />
+        <label className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm" title="학위논문은 목차를 넣고, 학술지 논문은 보통 빼요. 출력(PDF·워드·한글)에도 같이 적용돼요.">
+          <input type="checkbox" checked={toc} onChange={(e) => setToc(e.target.checked)} />
+          목차 넣기
+        </label>
         <Link href={`/write?project=${projectId}`} className={buttonVariants({ variant: "outline" })}>
           <ArrowLeft />
           글쓰기로 돌아가기
@@ -147,6 +160,18 @@ export function FinalPaper({
               {doc.author.trim() || marked("[보완 필요] 저자")}
               {doc.affiliation.trim() && <sup className="text-[0.7em]">＊</sup>}
             </p>
+
+            {/* 목차 (제목·저자 아래, 국문초록 위) */}
+            {toc && tocLines.length > 0 && (
+              <nav className="mt-8 text-[10pt] leading-[1.9]" aria-label="목차">
+                <h2 className="mb-3 text-center text-[12pt] font-bold tracking-[0.6em]">목 차</h2>
+                {tocLines.map((l, i) => (
+                  <p key={i} className={cn(l.level === 0 ? "mt-1 font-bold" : l.level === 1 ? "pl-[1.5em]" : "pl-[3em] text-[9.5pt]")}>
+                    {marked(l.label)}
+                  </p>
+                ))}
+              </nav>
+            )}
 
             {/* 국문초록 상자 (아직 없으면 [보완 필요] 로 자리만) */}
             {(
