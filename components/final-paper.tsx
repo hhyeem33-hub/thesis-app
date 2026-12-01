@@ -101,7 +101,7 @@ export function FinalPaper({
   let chNo = 0;
   for (const b of o.blocks)
     if (b.kind === "heading")
-      tocLines.push({ level: b.level, label: b.level === 0 ? `${roman(++chNo)}. ${b.text}` : `${b.num.replace(/.$/, "")} ${b.text}` });
+      tocLines.push({ level: b.level, label: b.level === 0 ? `${roman(++chNo)}. ${b.text}` : `${b.num.replace(/\.$/, "")} ${b.text}` });
   if (refs.length) tocLines.push({ level: 0, label: "참고문헌" });
 
   return (
@@ -163,7 +163,7 @@ export function FinalPaper({
 
             {/* 목차 (제목·저자 아래, 국문초록 위) */}
             {toc && tocLines.length > 0 && (
-              <nav className="mt-8 text-[10pt] leading-[1.9]" aria-label="목차">
+              <nav className="mt-8 border border-black/60 px-[6%] py-4 text-[10pt] leading-[1.9]" aria-label="목차">
                 <h2 className="mb-3 text-center text-[12pt] font-bold tracking-[0.6em]">목 차</h2>
                 {tocLines.map((l, i) => (
                   <p key={i} className={cn(l.level === 0 ? "mt-1 font-bold" : l.level === 1 ? "pl-[1.5em]" : "pl-[3em] text-[9.5pt]")}>
@@ -175,7 +175,7 @@ export function FinalPaper({
 
             {/* 국문초록 상자 (아직 없으면 [보완 필요] 로 자리만) */}
             {(
-              <section className="mt-8 border border-black/60 px-[6%] py-4 text-[9.5pt] leading-[1.8]">
+              <section className="mt-8 text-[9.5pt] leading-[1.8]">
                 <h2 className="mb-2 text-center text-[11pt] font-bold tracking-[0.4em]">국문초록</h2>
                 {o.abstract ? (
                   o.abstract.split(/\n\s*\n/).map((p, i) => (
@@ -186,7 +186,7 @@ export function FinalPaper({
                 ) : (
                   <p className="text-center">{marked("[보완 필요] 국문초록")}</p>
                 )}
-                <p className="mt-3 border-t border-black/30 pt-2">
+                <p className="mt-3">
                   <b>주제어</b> : {o.keywords ? o.keywords.split(/[,，]/).map((k) => k.trim()).filter(Boolean).join(", ") : marked("[보완 필요]")}
                 </p>
               </section>

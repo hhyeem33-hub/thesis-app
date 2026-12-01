@@ -153,7 +153,7 @@ export function toHtml(o: Outline, opts: { print?: boolean } = {}) {
 <title>${esc(o.title)}</title>
 <style>
   @page { size: A4; margin: 30mm 30mm 25mm; @bottom-center { content: counter(page); font-size: 9pt; color: #555; } }
-  .toc { margin: 0 0 2rem; }
+  .toc { margin: 0 0 2rem; padding: .8rem 1.4rem; border: 1px solid #555; }
   .toc h2 { text-align: center; letter-spacing: .5em; font-size: 12pt; margin: 0 0 .8rem; }
   .toc p { text-indent: 0; margin: 0 0 .15rem; text-align: left; }
   .toc .l0 { font-weight: bold; margin-top: .4rem; }
@@ -177,7 +177,7 @@ export function toHtml(o: Outline, opts: { print?: boolean } = {}) {
   .notes ol { font-size: 9pt; padding-left: 1.4rem; }
   .notes a { text-decoration: none; color: #888; }
   .refs p { text-indent: -2em; padding-left: 2em; font-size: 9.5pt; }
-  .abstract { margin: 0 0 2rem; padding: .8rem 1rem; border-top: 1px solid #bbb; border-bottom: 1px solid #bbb; font-size: 9.5pt; }
+  .abstract { margin: 0 0 2rem; font-size: 9.5pt; }
   .abstract h2 { font-size: 11pt; text-align: center; margin: 0 0 .5rem; }
   .abstract .kw { text-indent: 0; margin-top: .5rem; }
   ${opts.print ? "@media print { body { margin: 0; max-width: none; } .notes a[href^='#r'] { display: none; } }" : ""}
