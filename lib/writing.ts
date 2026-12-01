@@ -56,6 +56,11 @@ export function missingBib(s: { type?: string; bib?: Bib | null }): string[] {
   const miss: string[] = [];
   if (!b?.authors?.trim()) miss.push("저자");
   if (!b?.year?.trim()) miss.push("연도");
+  if (b?.materialType === "학위논문") {
+    if (!b.publisher?.trim()) miss.push("대학원");
+    if (!b.journal?.trim()) miss.push("학위 구분");
+    return miss;
+  }
   const kind = b?.kind ?? (s.type === "pdf" ? "article" : "web");
   if (kind === "article" && !b?.journal?.trim()) miss.push("학술지");
   if (kind === "book" && !b?.publisher?.trim()) miss.push("출판사");

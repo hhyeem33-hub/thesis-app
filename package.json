@@ -12,7 +12,8 @@
     "db:pull-doc": "node scripts/pull-doc.mjs",
     "drive:export": "node scripts/export-drive.mjs",
     "drive:reorganize": "node --no-warnings scripts/reorganize-drive.mjs",
-    "reviews:template": "node --no-warnings scripts/make-review-template.mjs"
+    "reviews:template": "node --no-warnings scripts/make-review-template.mjs",
+    "db:push-doc": "node scripts/push-doc.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

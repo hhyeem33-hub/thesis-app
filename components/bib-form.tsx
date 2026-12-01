@@ -174,7 +174,12 @@ export function BibForm({ source }: { source: Pick<Source, "id" | "title" | "ori
         <div className="grid gap-3 sm:grid-cols-3">
           {field("authors", "저자 (쉼표로 구분)", "예: 홍길동, 김철수", "sm:col-span-2")}
           {field("year", "연도", "예: 2024")}
-          {bib.kind === "article" && (
+          {bib.materialType === "학위논문" ? (
+            <>
+              {field("publisher", "대학원", "예: 서울대학교 대학원", "sm:col-span-2")}
+              {field("journal", "학위 구분", "예: 박사학위논문")}
+            </>
+          ) : bib.kind === "article" && (
             <>
               {field("journal", "학술지명", "예: 소비자학연구", "sm:col-span-3")}
               {field("volume", "권", "예: 35")}
@@ -182,13 +187,13 @@ export function BibForm({ source }: { source: Pick<Source, "id" | "title" | "ori
               {field("pages", "쪽", "예: 55-77")}
             </>
           )}
-          {bib.kind === "book" && (
+          {bib.materialType !== "학위논문" && bib.kind === "book" && (
             <>
               {field("place", "출판지", "예: 서울")}
               {field("publisher", "출판사", "예: 한국외국어대학교출판부", "sm:col-span-2")}
             </>
           )}
-          {bib.kind === "web" && field("publisher", "사이트·기관명", "예: 한국관광공사", "sm:col-span-3")}
+          {bib.materialType !== "학위논문" && bib.kind === "web" && field("publisher", "사이트·기관명", "예: 한국관광공사", "sm:col-span-3")}
           {field("category", "분류 표시 (선택)", "예: 선행연구", "sm:col-span-3")}
         </div>
         <p className="rounded-md bg-muted/50 px-3 py-2 text-sm">

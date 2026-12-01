@@ -56,6 +56,8 @@ export function formatReference(s: Pick<Source, "title" | "origin" | "type"> & {
     if (b.kind === "article") return `${head}, ${s.title}. ${or(b.journal)} ${volIssue(b)}${pages}.`;
     return `${head}, ${s.title}. ${url || NEED}`;
   }
+  // 학위논문: 저자(연도), 「제목」, ○○대학교 대학원 박사학위논문 (대학원 = publisher, 학위 구분 = journal 칸)
+  if (b.materialType === "학위논문") return `${head}, 「${s.title}」, ${or(b.publisher)} ${b.journal?.trim() || `${NEED} 학위논문`}`;
   if (b.kind === "book") return `${head}, 『${s.title}』, ${or(b.place)}: ${or(b.publisher)}`;
   if (b.kind === "article") return `${head}, 「${s.title}」, 『${or(b.journal)}』 ${volIssue(b)}${pages}`;
   return `${head}, 「${s.title}」, ${url || NEED}`;
