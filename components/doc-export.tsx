@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CircleAlert, CircleCheck, Loader2, Save, Timer } from "lucide-react";
 import { toast } from "sonner";
-import { downloadHwpx, HwpxTemplates, type TemplateInfo } from "@/components/hwpx-export";
+import { downloadHwpx, HWPX_SPACING, HwpxTemplates, type TemplateInfo } from "@/components/hwpx-export";
 import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { checkPoints, exportName, outline, toDocx, toHtml, toMarkdown, type ExportDoc } from "@/lib/export-doc";
@@ -58,6 +58,7 @@ export function DocExport({
 }) {
   const [busy, setBusy] = useState<Format | null>(null);
   const [templateId, setTemplateId] = useState("");
+  const [spacing, setSpacing] = useState(0);
   const check = checkPoints(doc, references);
 
   const formats: { id: Format; ext: string; name: string; note: string; off?: string }[] = [
@@ -66,8 +67,7 @@ export function DocExport({
       id: "hwpx",
       ext: "HWPX",
       name: "한글",
-      note: templateId ? "올린 내 양식으로" : "외대 학위논문 기본 양식",
-      off: online ? "온라인에서는 안 돼요" : undefined,
+      note: templateId ? "올린 내 양식으로" : spacing ? "학술지 양식(줄간격 160%)" : "외대 학위논문 기본 양식",
     },
     { id: "docx", ext: "DOCX", name: "워드", note: "각주는 쪽 아래로" },
     { id: "html", ext: "HTML", name: "웹 문서", note: "브라우저로 바로 열기" },
@@ -94,7 +94,7 @@ export function DocExport({
           toast.warning("먼저 저장해 주세요", { description: "한글 파일은 저장한 원고로 만들어요. 아래 ‘저장’이나 ‘임시저장’을 눌러 주세요." });
           return;
         }
-        const r = await downloadHwpx(projectId, templateId);
+        const r = await downloadHwpx(projectId, templateId, spacing);
         if (!r.ok) {
           toast.error("한글 파일을 만들지 못했어요", { description: r.error });
           return;
@@ -168,14 +168,30 @@ export function DocExport({
         <code>###</code> 로 쓰면 1. / 1.1. / 1.1.1 번호가 붙어요.
       </p>
 
-      {!online && (
+      {
         <details className="rounded-lg border border-dashed px-3 py-2">
-          <summary className="cursor-pointer font-medium">한글 양식 고르기 · 내 양식 올리기</summary>
-          <div className="mt-3">
-            <HwpxTemplates templates={templates} templateId={templateId} setTemplateId={setTemplateId} onTemplatesChange={onTemplatesChange} />
+          <summary className="cursor-pointer font-medium">{online ? "한글 양식 고르기 (줄 간격)" : "한글 양식 고르기 · 내 양식 올리기"}</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">한글(HWPX) 본문 줄 간격</span>
+              <select
+                value={spacing}
+                onChange={(e) => setSpacing(Number(e.target.value))}
+                className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              >
+                {HWPX_SPACING.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!online && (
+              <HwpxTemplates templates={templates} templateId={templateId} setTemplateId={setTemplateId} onTemplatesChange={onTemplatesChange} />
+            )}
           </div>
         </details>
-      )}
+      }
 
       {/* 저장 */}
       <div className="flex flex-col gap-2 border-t pt-3">

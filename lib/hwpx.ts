@@ -4,6 +4,8 @@ import { existsSync, promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { buildReferences, docToManuscript } from "./bib";
+import { buildHwpxJs } from "./hwpx-js";
+import { ONLINE } from "./online";
 import type { ThesisDoc } from "./types";
 import type { getSources } from "./sources";
 
@@ -71,12 +73,8 @@ export async function removeTemplate(id: string) {
   await fs.writeFile(TEMPLATE_LIST, JSON.stringify(list.filter((t) => t.id !== id), null, 2) + "\n", "utf8");
 }
 
-/** 원고 → hwpx 파일 내용. templateId 가 없으면 기본 외대 양식 */
-export async function buildHwpx(
-  doc: ThesisDoc,
-  sources: Awaited<ReturnType<typeof getSources>>,
-  templateId: string | null
-): Promise<Buffer> {
+/** 글쓰기 원고 → hwpx 원고 JSON (파이썬·TypeScript 판 공용) */
+function hwpxManuscript(doc: ThesisDoc, sources: Awaited<ReturnType<typeof getSources>>) {
   const references = buildReferences(doc, sources).map((r) => r.text);
   const manuscript = docToManuscript(doc, references);
   // 쓰는 중인 원고도 내보낼 수 있게 장 1개부터 허용 (장이 하나도 없으면 docToManuscript 가 본문을 ‘서론’으로 묶음)
@@ -84,6 +82,19 @@ export async function buildHwpx(
     throw new Error("본문이 비어 있어요. 장 제목(# 서론)과 내용을 적고 저장해 주세요.");
   if (!manuscript.references.length)
     manuscript.references = ["[보완 필요] 참고문헌이 없어요. ‘자료로 각주’로 출처를 달면 자동으로 들어가요."];
+  return manuscript;
+}
+
+/** 원고 → hwpx 파일 내용. templateId 가 없으면 기본 외대 양식. 온라인은 TypeScript 판(올린 양식은 내 컴퓨터만) */
+export async function buildHwpx(
+  doc: ThesisDoc,
+  sources: Awaited<ReturnType<typeof getSources>>,
+  templateId: string | null,
+  opts: { lineSpacing?: number } = {}
+): Promise<Buffer> {
+  const manuscript = hwpxManuscript(doc, sources);
+  // 온라인(버셀)에는 파이썬이 없어서 같은 일을 하는 TypeScript 판으로 (기본 외대 양식만)
+  if (ONLINE) return buildHwpxJs(manuscript, opts);
 
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "thesis-hwpx-"));
   try {
@@ -95,6 +106,8 @@ export async function buildHwpx(
       if (!(await listTemplates()).some((t) => t.id === templateId)) throw new Error("양식을 찾을 수 없어요.");
       args.push("--template", path.join(TEMPLATE_DIR, `${templateId}.hwpx`));
     }
+    // 학술지 양식 등: 본문 줄 간격만 바꿈 (예: 160)
+    if (opts.lineSpacing) args.push("--line-spacing", String(Math.round(opts.lineSpacing)));
     await run(args);
     return await fs.readFile(out);
   } finally {

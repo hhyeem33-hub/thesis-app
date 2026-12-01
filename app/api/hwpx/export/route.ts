@@ -1,19 +1,18 @@
-import { ONLINE } from "@/lib/db";
 import { getDoc } from "@/lib/documents";
 import { buildHwpx } from "@/lib/hwpx";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 
-/** 저장된 원고를 hwpx 로 만들어 내려준다 (내 컴퓨터 전용) */
+/** 저장된 원고를 hwpx 로 만들어 내려준다. 내 컴퓨터 = 파이썬(검사 포함, 올린 양식 가능), 온라인 = TypeScript 판(기본 외대 양식) */
 export async function POST(req: Request) {
-  if (ONLINE) return Response.json({ error: "HWPX 만들기는 내 컴퓨터에서 앱을 실행할 때만 돼요." }, { status: 400 });
-  const { projectId, templateId } = (await req.json()) as { projectId?: string; templateId?: string | null };
+  const { projectId, templateId, lineSpacing } = (await req.json()) as { projectId?: string; templateId?: string | null; lineSpacing?: number };
+  const spacing = Number(lineSpacing) >= 100 && Number(lineSpacing) <= 300 ? Math.round(Number(lineSpacing)) : undefined;
   const project = (await getProjects()).find((p) => p.id === projectId);
   if (!project) return Response.json({ error: "프로젝트를 찾을 수 없어요." }, { status: 404 });
   const doc = await getDoc(project.id);
   if (!doc) return Response.json({ error: "먼저 원고를 저장해 주세요." }, { status: 400 });
   try {
-    const bytes = await buildHwpx(doc, await getSources(), templateId || null);
+    const bytes = await buildHwpx(doc, await getSources(), templateId || null, { lineSpacing: spacing });
     const safe = (doc.title || project.name).replace(/[<>:"/\|?*\x00-\x1f]/g, " ").trim().slice(0, 50) || "논문";
     const name = `${new Date().toISOString().slice(0, 10)}_${safe}.hwpx`;
     return new Response(new Uint8Array(bytes), {

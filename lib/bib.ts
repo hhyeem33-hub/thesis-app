@@ -116,8 +116,11 @@ export function docToManuscript(doc: ThesisDoc, references: string[]) {
   // 각주 안의 대괄호 [보완 필요] 는 한 겹까지 허용되므로 그대로 둔다
   const inline = (t: string) =>
     t.replace(MARK_RE, (_, id: string) => {
-      const text = (fn.get(id) || NEED).replace(/[\[\]]/g, (c) => (c === "[" ? "［" : "］"));
-      return `[^${text.replace(/［보완 필요］/g, NEED)}]`;
+      // make_hwpx.py 는 각주 안 대괄호를 한 겹까지 읽는다 → 짝이 맞고 겹치지 않으면 그대로, 아니면 전각 괄호로
+      const raw = fn.get(id) || NEED;
+      const simple = /^(?:[^\[\]]|\[[^\[\]]*\])*$/.test(raw);
+      const text = simple ? raw : raw.replace(/[\[\]]/g, (c) => (c === "[" ? "［" : "］")).replace(/［보완 필요］/g, NEED);
+      return `[^${text}]`;
     });
   const chapters: Chapter[] = [];
   const lead: MsBlock[] = [];

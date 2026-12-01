@@ -316,7 +316,25 @@ class ThesisBuilder:
             self.add(set_text(self.proto("ref"), item))
 
 
-def build(m: dict, tpl: Template) -> dict[str, bytes]:
+def set_body_line_spacing(tpl: Template, percent: int) -> bytes:
+    """본문 문단(스타일 39·각주 달린 본문)의 줄 간격만 바꾼 header.xml (예: 학술지 양식 160%).
+    양식 파일은 그대로 두고, 만드는 파일의 header.xml 에만 적용한다."""
+    hh = "{http://www.hancom.co.kr/hwpml/2011/head}"
+    header = etree.fromstring(tpl.parts["Contents/header.xml"])
+    ids = {tpl.proto["body"].get("paraPrIDRef"), tpl.proto["body_fn"].get("paraPrIDRef")}
+    changed = 0
+    for pp in header.iter(f"{hh}paraPr"):
+        if pp.get("id") in ids:
+            for ls in pp.iter(f"{hh}lineSpacing"):
+                ls.set("type", "PERCENT")
+                ls.set("value", str(percent))
+                changed += 1
+    if not changed:
+        raise SystemExit("양식에서 본문 줄 간격 칸을 찾지 못했어요.")
+    return etree.tostring(header, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
+def build(m: dict, tpl: Template, line_spacing: int | None = None) -> dict[str, bytes]:
     b = ThesisBuilder(tpl)
     b.front(m)
     b.chapters(m)
@@ -329,6 +347,8 @@ def build(m: dict, tpl: Template) -> dict[str, bytes]:
         root.append(p)
 
     parts = dict(tpl.parts)
+    if line_spacing:
+        parts["Contents/header.xml"] = set_body_line_spacing(tpl, line_spacing)
     parts["Contents/section0.xml"] = etree.tostring(
         root, xml_declaration=True, encoding="UTF-8", standalone=True)
     hpf = etree.fromstring(parts["Contents/content.hpf"])
@@ -420,6 +440,7 @@ def main() -> None:
     group.add_argument("--project", help="앱의 프로젝트 이름 (드라이브 AI 작성글 폴더에 저장)")
     group.add_argument("--out", help="저장할 hwpx 경로")
     group.add_argument("--check-template", action="store_true", help="양식만 검사하고 끝냄")
+    ap.add_argument("--line-spacing", type=int, help="본문 줄 간격 %% (예: 160 = 학술지 양식). 없으면 양식 그대로(외대 180%%)")
     args = ap.parse_args()
     template = Path(args.template) if args.template else TEMPLATE
     if args.check_template:
@@ -435,7 +456,9 @@ def main() -> None:
     if args.out and path.exists():
         sys.exit(f"이미 같은 이름의 파일이 있어요: {path}")
 
-    write_package(build(m, Template(template)), path)
+    if args.line_spacing is not None and not 100 <= args.line_spacing <= 300:
+        sys.exit("줄 간격은 100~300 사이로 적어 주세요.")
+    write_package(build(m, Template(template), args.line_spacing), path)
     problems = verify(path, m, template)
     if problems:
         print("저장은 했지만 검사에서 문제가 발견됐어요:\n" + "\n".join(problems))

@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: [{ key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }] }];
   },
   partialPrefetching: true,
+  // 온라인 HWPX 만들기(lib/hwpx-js.ts)가 읽는 외대 양식 파일을 함수와 같이 올린다
+  outputFileTracingIncludes: {
+    "/api/hwpx/export": ["./.claude/skills/hufs-thesis-hwpx/assets/template.hwpx"],
+  },
   turbopack: {
     rules: {
       "*.css": {

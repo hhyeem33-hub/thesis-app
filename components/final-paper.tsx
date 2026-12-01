@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, FileDown, Loader2, Printer } from "lucide-react";
+import { toast } from "sonner";
+import { downloadHwpx, HWPX_SPACING } from "@/components/hwpx-export";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { buildReferences } from "@/lib/bib";
 import { outline, tableCaption, type Block, type Parts } from "@/lib/export-doc";
@@ -91,6 +93,15 @@ export function FinalPaper({
   const written = chapterChars(doc.body);
   const byId = new Map(sources.map((s) => [s.id, s]));
   const empty = !doc.title.trim() && !doc.body.trim();
+  const [spacing, setSpacing] = useState(160);
+  const [busy, setBusy] = useState(false);
+  async function hwpx() {
+    setBusy(true);
+    const r = await downloadHwpx(projectId, "", spacing);
+    setBusy(false);
+    if (r.ok) toast.success("한글(HWPX)을 내려받았어요", { description: r.name });
+    else toast.error("한글 파일을 만들지 못했어요", { description: r.error });
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -111,6 +122,22 @@ export function FinalPaper({
           <Printer />
           PDF로 저장(인쇄)
         </Button>
+        <Button variant="outline" onClick={hwpx} disabled={empty || busy}>
+          {busy ? <Loader2 className="animate-spin" /> : <FileDown />}
+          한글(HWPX) 내려받기
+        </Button>
+        <select
+          value={spacing}
+          onChange={(e) => setSpacing(Number(e.target.value))}
+          aria-label="한글 본문 줄 간격"
+          className="h-8 rounded-lg border border-input bg-transparent px-2 text-xs"
+        >
+          {HWPX_SPACING.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
         <Link href={`/write?project=${projectId}`} className={buttonVariants({ variant: "outline" })}>
           <ArrowLeft />
           글쓰기로 돌아가기
