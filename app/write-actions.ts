@@ -154,13 +154,18 @@ export async function updateSourceBib(id: string, bib: Bib): Promise<Result> {
     const source = await getSource(id);
     if (!source) return { ok: false, error: "자료를 찾을 수 없어요." };
     const clean = Object.fromEntries(
-      Object.entries(bib).map(([k, v]) => [k, String(v ?? "").trim().slice(0, 300)])
-    ) as Bib;
+      Object.entries(bib)
+        .filter(([k]) => k !== "pdf")
+        .map(([k, v]) => [k, String(v ?? "").trim().slice(0, 300)])
+    ) as unknown as Bib;
     if (!["article", "book", "web"].includes(clean.kind)) clean.kind = "web";
     if (!isMaterialType(clean.materialType)) clean.materialType = "";
     // 원문 PDF 연결은 정리 스크립트만 바꾼다 (서지 칸 저장으로 지워지거나 바뀌지 않게)
     if (source.bib?.originalPdf) clean.originalPdf = source.bib.originalPdf;
     else delete clean.originalPdf;
+    // 원문 PDF 연결도 서지 칸 저장으로 바뀌지 않게
+    if (source.bib?.pdf) clean.pdf = source.bib.pdf;
+    else delete clean.pdf;
     await saveSource({ ...source, bib: clean, updatedAt: new Date().toISOString() });
     revalidatePath(`/sources/${id}`);
     revalidatePath("/write");

@@ -90,7 +90,10 @@ const bibFill = [];
 for (const s of local) {
   if (!online.has(s.id) || !s.bib) continue;
   const cur = onlineBib.get(s.id);
-  const next = cur ? { ...cur, authors: cur.authors || s.bib.authors, year: cur.year || s.bib.year } : s.bib;
+  // 빈 칸만 채움: 저자·연도·자료 유형·원문 PDF 연결(드라이브 파일 ID) — 온라인에 이미 있는 값은 그대로
+  const next = cur
+    ? { ...cur, authors: cur.authors || s.bib.authors, year: cur.year || s.bib.year, materialType: cur.materialType || s.bib.materialType, pdf: cur.pdf || s.bib.pdf }
+    : s.bib;
   if (JSON.stringify(next) !== JSON.stringify(cur)) bibFill.push({ id: s.id, bib: next });
 }
 kinds.서지_빈칸_채울_것 = bibFill;

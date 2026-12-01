@@ -174,6 +174,8 @@ export type Bib = {
   materialType?: MaterialType | "";
   /** 원문 PDF (내 컴퓨터 전용): <내 드라이브>/논문작업실 기준 상대 경로. `npm run drive:reorganize -- --apply --lists` 가 폴더의 PDF 를 찾아 채움 */
   originalPdf?: string;
+  /** 원문 PDF 연결 (구글 드라이브 파일 ID·이름만 — 파일은 앱에 올리지 않음). lib/pdf-link.ts */
+  pdf?: import("./pdf-link").PdfLink;
 };
 
 export type Footnote = {

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { BookAlert, CircleCheck, CircleHelp, CirclePause, CircleX, Gauge, Library, Star, type LucideIcon } from "lucide-react";
+import { BookAlert, CircleCheck, FileCheck2, CircleHelp, CirclePause, CircleX, Gauge, Library, Star, type LucideIcon } from "lucide-react";
 import { BarChart } from "@/components/bar-chart";
 import { CountUp } from "@/components/count-up";
 import { DonutChart, GradeColumns, RatioBar } from "@/components/fancy-charts";
@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { countChars, formatReference, NEED } from "@/lib/bib";
 import { MATERIAL_TYPES, materialTypeOf } from "@/lib/material-type";
 import { countAiOutputs, getResearch, getSources } from "@/lib/sources";
+import { pdfCounts } from "@/lib/pdf-link";
 import { PARA, PARA_LABEL, SOURCE_TYPES, SOURCE_TYPE_LABEL } from "@/lib/types";
 
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {
@@ -128,6 +129,7 @@ async function DashboardContent() {
   const held = status("held");
   const excluded = status("excluded");
   const needBib = sources.filter((s) => formatReference(s).includes(NEED)).length;
+  const pdf = pdfCounts(sources);
   const topicCount = new Map<string, number>();
   for (const s of sources) {
     if (s.classification?.decision?.status === "excluded") continue;
@@ -220,7 +222,7 @@ async function DashboardContent() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard label="채택" icon={CircleCheck} tone="success" value={adopted} unit="개" note="연구자가 확정한 자료" href="/sources" />
         <StatCard label="보류" icon={CirclePause} tone="gold" value={held} unit="개" note="나중에 다시 볼 자료" href="/sources" />
         <StatCard label="제외" icon={CircleX} tone="muted" value={excluded} unit="개" note="논문에 쓰지 않을 자료" href="/sources" />
@@ -232,6 +234,15 @@ async function DashboardContent() {
           unit="개"
           note="참고문헌에 [보완 필요]가 남는 자료"
           href="/sources"
+        />
+        <StatCard
+          label="원문 PDF"
+          icon={FileCheck2}
+          tone="success"
+          value={pdf.have}
+          unit={`/ ${pdf.total}`}
+          note={`원문 있음 ${pdf.have} / 전체 ${pdf.total} · 구글 드라이브 연결`}
+          href="/originals"
         />
       </div>
 

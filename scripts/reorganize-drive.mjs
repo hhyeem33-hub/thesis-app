@@ -7,7 +7,9 @@
 //            06_영상자료 07_원고 08_출력물 99_분류확인필요 + 자료마다 .docx + 폴더마다 00_목록.xlsx
 // 규칙: 아무것도 지우거나 덮어쓰지 않는다. 같은 이름이 이미 있으면 새 파일은 건너뛰고, 옮길 때는 _2 를 붙인다.
 //       예전 폴더·연습용 프로젝트 폴더는 '_정리 전 보관' 으로 옮기기만 한다. 옵시디언은 읽지도 쓰지도 않는다.
-import { copyFileSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
@@ -366,7 +368,12 @@ const safeMove = (from, toDir, isDir = false) => {
 
 // 자료 카드 파일: .docx 를 PDF 로 바꿨으면(같은 이름 .pdf 가 있으면) .pdf 를 쓴다
 const cardBase = (it) => it.fileName.replace(/\.docx$/i, "");
-const cardName = (it) => (existsSync(path.join(base, it.folder, `${cardBase(it)}.pdf`)) ? `${cardBase(it)}.pdf` : it.fileName);
+const cardName = (it) =>
+  existsSync(path.join(base, it.folder, `${cardBase(it)}.pdf`))
+    ? `${cardBase(it)}.pdf`
+    : existsSync(path.join(base, it.folder, it.fileName))
+      ? it.fileName
+      : "(카드는 보관함 — 원문 PDF 참고)";
 // 원문 PDF 이름 규칙: "연도_저자_제목.pdf" (원문_다운로드_목록.xlsx 의 ‘저장할 파일 이름’). 예전 규칙 "<카드 이름>_원문.pdf" 도 알아봄
 const ORIGINAL_SUFFIX = "_원문.pdf";
 const originalName = (it) => `${it.originalBase}.pdf`;
@@ -401,6 +408,111 @@ const originals = new Map();
   }
 }
 const originalOf = (it) => originals.get(it) ?? "";
+
+// ── --archive-cards: 원문 PDF 가 연결된 자료의 자료 카드 PDF 를 '_정리 전 보관/자료카드_pdf/<프로젝트>/<같은 폴더>' 로 옮김 (지우지 않음) ──
+const linkedPdf = (it) => !!(it.s.bib?.pdf || it.s.bib?.originalPdf || originals.has(it));
+if (process.argv.includes("--archive-cards")) {
+  const targets = items.filter((it) => linkedPdf(it) && existsSync(path.join(base, it.folder, `${cardBase(it)}.pdf`)));
+  console.log(`원문이 연결된 자료 ${items.filter(linkedPdf).length}개 · 옮길 카드 PDF ${targets.length}개`);
+  for (const it of targets) {
+    const to = safeMove(path.join(base, it.folder, `${cardBase(it)}.pdf`), path.join(ARCHIVE, "자료카드_pdf", PROJECT, it.folder));
+    if (to) console.log(`  보관: ${it.folder}/${cardBase(it)}.pdf → ${rel(to)}`);
+  }
+  console.log("끝. 00_목록을 맞추려면 --lists 도 한 번 돌려 주세요.");
+  process.exit(0);
+}
+
+// ── --web-pdfs: 기사·웹자료·보고서의 공개 웹페이지를 PDF 로 저장 (공개 PDF 링크면 그 파일을 받음) ──
+//   천천히(기본 6초 간격, --delay 초), 한 번에 --limit 개(기본 20). 새 파일만, 실패는 08_출력물 엑셀 목록으로.
+if (process.argv.includes("--web-pdfs")) {
+  const LIMIT = Math.max(1, Number(arg("--limit", "20")) || 20);
+  const DELAY = Math.max(3, Number(arg("--delay", "6")) || 6) * 1000;
+  // 크롬은 PDF 를 다 쓴 뒤 끝나고, 엣지는 바로 끝난 뒤 조금 있다가 써서 크롬을 먼저 씀 (엣지면 파일이 생길 때까지 기다림)
+  const BROWSERS = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"];
+  const browser = BROWSERS.find((b) => existsSync(b));
+  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+  const isPdf = (buf) => buf.length > 3000 && buf.subarray(0, 5).toString("latin1") === "%PDF-";
+  const fixUrl = (u) => u.replace(/^https?:\/\/blog\.naver\.com\//, "https://m.blog.naver.com/");
+  const webType = (it) => (it.type === "신문기사·웹자료" || it.type === "보고서·통계") && /^https?:\/\//.test(it.s.origin) && !linkedPdf(it);
+  const todo = items.filter(webType).filter((it) => !existsSync(path.join(base, it.folder, it.originalBase + ".pdf"))).slice(0, LIMIT);
+  console.log("PDF 로 저장할 자료 " + todo.length + "개 (한 번에 " + LIMIT + "개, " + DELAY / 1000 + "초 간격) · 브라우저: " + (browser ? path.basename(browser) : "없음"));
+  const srcFile = path.join(ROOT, "data", "sources.json");
+  const backup = path.join(ROOT, "data", "sources.before-web-pdf.json");
+  if (todo.length && !existsSync(backup)) copyFileSync(srcFile, backup, constants.COPYFILE_EXCL);
+  const saved = [];
+  const failed = [];
+  const profile = mkdtempSync(path.join(os.tmpdir(), "webpdf-"));
+  for (const [i, it] of todo.entries()) {
+    if (i) await new Promise((r) => setTimeout(r, DELAY));
+    const url = fixUrl(it.s.origin);
+    const dir = path.join(base, it.folder);
+    const name = freeName(dir, it.originalBase + ".pdf");
+    const out = path.join(dir, name);
+    const tag = "  [" + (i + 1) + "/" + todo.length + "] ";
+    try {
+      let buf = null;
+      // 1) 주소가 PDF 파일이면 그대로 받기
+      const res = await fetch(url, { headers: { "User-Agent": UA }, redirect: "follow", signal: AbortSignal.timeout(30000) });
+      if (!res.ok) throw new Error("접속 실패 (" + res.status + ")");
+      if (/application\/pdf/i.test(res.headers.get("content-type") ?? "") || /\.pdf($|\?)/i.test(res.url)) {
+        const b = Buffer.from(await res.arrayBuffer());
+        if (b.length > 50 * 1024 * 1024) throw new Error("50MB 가 넘어요");
+        if (isPdf(b)) buf = b;
+      } else await res.body?.cancel();
+      // 2) 웹페이지면 브라우저로 PDF 인쇄
+      if (!buf) {
+        if (!browser) throw new Error("Edge·Chrome 을 찾지 못했어요");
+        const tmp = path.join(profile, "p" + i + ".pdf");
+        execFileSync(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-pdf-header-footer", "--user-data-dir=" + profile, "--virtual-time-budget=15000", "--print-to-pdf=" + tmp, url], { timeout: 90000, stdio: "ignore" });
+        for (let w = 0, last = -1; w < 60; w++) {
+          const size = existsSync(tmp) ? statSync(tmp).size : -1;
+          if (size > 0 && size === last) break;
+          last = size;
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        if (!existsSync(tmp)) throw new Error("PDF 가 만들어지지 않았어요");
+        buf = readFileSync(tmp);
+        rmSync(tmp, { force: true });
+        if (!isPdf(buf) || buf.length < 15000) throw new Error("빈 페이지처럼 보여요 (로그인·차단 페이지일 수 있음)");
+      }
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(out, buf, { flag: "wx" });
+      saved.push({ it, name, path: path.relative(WORKROOM, out).split(path.sep).join("/") });
+      console.log(tag + "저장: " + it.folder + "/" + name);
+    } catch (e) {
+      failed.push({ it, url, error: e instanceof Error ? e.message : String(e) });
+      console.log(tag + "실패: " + it.title.slice(0, 40) + " — " + (e instanceof Error ? e.message : e));
+    }
+  }
+  // 브라우저가 임시 프로필을 늦게 놓아 줄 때가 있어서, 못 지워도 넘어감 (임시 폴더라 나중에 윈도우가 정리)
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
+  } catch {}
+  // 앱 기록에 연결 (드라이브 파일 ID 는 드라이브에 올라간 뒤 앱의 ‘원문 연결’ 이 채움)
+  if (saved.length) {
+    const now = new Date().toISOString();
+    const byId = new Map(saved.map((x) => [x.it.s.id, x]));
+    const next = readJson(srcFile, []).map((s) => {
+      const x = byId.get(s.id);
+      return x ? { ...s, bib: { ...(s.bib ?? {}), pdf: { name: x.name, path: x.path, linkedAt: now, how: "web" } } } : s;
+    });
+    writeFileSync(srcFile, JSON.stringify(next, null, 2), "utf8");
+  }
+  if (failed.length) {
+    const outDir = path.join(base, OUT_FOLDER);
+    mkdirSync(outDir, { recursive: true });
+    const fname = freeName(outDir, "웹PDF_실패목록_" + new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) + ".xlsx");
+    writeFileSync(
+      path.join(outDir, fname),
+      await makeXlsx("실패 목록", ["번호", "제목", "유형", "주소", "까닭"], failed.map((f, i) => [i + 1, f.it.title, f.it.type, { link: f.url }, f.error]), [6, 60, 14, 60, 40]),
+      { flag: "wx" }
+    );
+    console.log("실패 목록: " + OUT_FOLDER + "/" + fname);
+  }
+  const left = items.filter(webType).length - saved.length - failed.length;
+  console.log("저장 " + saved.length + "개 · 실패 " + failed.length + "개 · 아직 남은 것 " + Math.max(0, left) + "개");
+  process.exit(0);
+}
 
 // --lists: 파일은 그대로 두고 폴더마다 00_목록.xlsx 만 지금 상태로 다시 만든다.
 //          예전 목록은 지우지 않고 '_정리 전 보관/예전 00_목록 (날짜)/<폴더>' 로 옮긴다.

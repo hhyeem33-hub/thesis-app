@@ -21,6 +21,9 @@ const KINDS: { id: Bib["kind"]; label: string }[] = [
   { id: "web", label: "웹 자료" },
 ];
 
+/** 글자로 고치는 서지 칸 (원문 PDF 연결은 따로) */
+type TextKey = Exclude<keyof Bib, "pdf">;
+
 const LABEL: Partial<Record<keyof Bib, string>> = {
   authors: "저자",
   year: "연도",
@@ -42,7 +45,7 @@ export function BibForm({ source }: { source: Pick<Source, "id" | "title" | "ori
   const [savedBib, setSavedBib] = useState<Bib | null | undefined>(source.bib);
   const missing = missingBib({ type: source.type, bib: savedBib });
   const canReadPdf = source.type === "pdf" || !!source.bib?.originalPdf;
-  const set = (k: keyof Bib) => (e: React.ChangeEvent<HTMLInputElement>) => setBib((b) => ({ ...b, [k]: e.target.value }));
+  const set = (k: TextKey) => (e: React.ChangeEvent<HTMLInputElement>) => setBib((b) => ({ ...b, [k]: e.target.value }));
 
   /** PDF 첫 쪽 → AI 서지 제안 → 빈 칸만 채움 (이미 쓴 칸은 그대로 두고 다른 값만 알려 줌). 저장은 사람이 */
   const readPdf = () =>
@@ -74,7 +77,7 @@ export function BibForm({ source }: { source: Pick<Source, "id" | "title" | "ori
   const preview = formatReference({ ...source, bib });
   const guessed = guessMaterial({ ...source, bib }).type;
 
-  const field = (k: keyof Bib, label: string, placeholder: string, className?: string) => (
+  const field = (k: TextKey, label: string, placeholder: string, className?: string) => (
     <div className={cn("flex flex-col gap-1", className)}>
       <Label htmlFor={`bib-${k}`} className="text-xs">
         {label}

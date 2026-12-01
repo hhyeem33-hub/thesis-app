@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Columns3, FilePlus2, List } from "lucide-react";
+import { Columns3, FileCheck2, FilePlus2, List } from "lucide-react";
 import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
@@ -13,6 +13,7 @@ import { getAiKeyStatus } from "@/lib/ai";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 import { ONLINE } from "@/lib/online";
+import { pdfCounts } from "@/lib/pdf-link";
 
 export default function SourcesPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   return (
@@ -69,7 +70,17 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<{ view?:
         }))}
       />
     );
-  return <SourcesList sources={items} hasKey={keyStatus.source !== "none" || ONLINE} />;
+  const pdf = pdfCounts(sources);
+  return (
+    <div className="flex flex-col gap-3">
+      <Link href="/originals" className="flex w-fit items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm hover:bg-accent/50">
+        <FileCheck2 className="size-4 text-success" />
+        원문 있음 <b className="tabular-nums">{pdf.have}</b> / 전체 <span className="tabular-nums">{pdf.total}</span>
+        <span className="text-xs text-muted-foreground">· 원문 PDF 연결하기</span>
+      </Link>
+      <SourcesList sources={items} hasKey={keyStatus.source !== "none" || ONLINE} />
+    </div>
+  );
 }
 
 /** 표 보기 / 칸반 보기 */

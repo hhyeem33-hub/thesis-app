@@ -19,6 +19,7 @@ import {
   Target,
   MessageSquareQuote,
   ScrollText,
+  FileCheck2,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import {
@@ -52,6 +53,7 @@ const menuGroups = [
     items: [
       { title: "자료 수집", href: "/sources/new", icon: FilePlus2 },
       { title: "자료 관리", href: "/sources", icon: Library },
+      { title: "원문 PDF", href: "/originals", icon: FileCheck2 },
       { title: "KCI 검색", href: "/kci", icon: ScanSearch },
       { title: "자료 연표", href: "/timeline", icon: CalendarRange },
       { title: "AI 분류", href: "/classify", icon: Sparkles },

@@ -147,10 +147,34 @@ async function download(doc: PickedDoc, token: string): Promise<File> {
  * 구글에서 돌아왔는지: 주소 뒤(#)의 access_token·state 를 읽고 주소에서 지운다.
  * 자료 수집 화면이 Google Drive 탭을 바로 열 수 있게 밖에서도 쓴다.
  */
-export function readDriveReturn(): { token?: string; expiresIn: number; error?: string; projectId?: string; mode?: "files" | "folder" } | null {
+/** 구글 로그인 뒤 할 일: 파일 고르기 · 폴더 통째로 · 원문 PDF 연결(원문 PDF 화면으로 돌아감) */
+export type DriveMode = "files" | "folder" | "originals";
+
+/** 구글 로그인 화면으로 이동 (돌아오는 곳은 승인된 /sources/new — 거기서 mode 에 따라 이어서 함) */
+export function startDriveLogin(clientId: string, mode: DriveMode, projectId: string) {
+  const state = crypto.randomUUID();
+  sessionStorage.setItem(PENDING, JSON.stringify({ state, projectId, mode }));
+  const q = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: `${location.origin}${DRIVE_RETURN_PATH}`,
+    response_type: "token",
+    scope: SCOPE,
+    include_granted_scopes: "true",
+    state,
+    prompt: "select_account",
+  });
+  location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
+}
+
+/** 원문 PDF 연결용: 폴더 안까지 읽을 수 있는 드라이브 로그인 토큰 (없으면 null) */
+export function driveReadToken() {
+  return sessionStorage.getItem(SCOPE_MARK) === SCOPE ? (readDriveToken()?.token ?? null) : null;
+}
+
+export function readDriveReturn(): { token?: string; expiresIn: number; error?: string; projectId?: string; mode?: DriveMode } | null {
   if (typeof window === "undefined" || !/[#&](access_token|error)=/.test(location.hash)) return null;
   const p = new URLSearchParams(location.hash.slice(1));
-  let pending: { state?: string; projectId?: string; mode?: "files" | "folder" } = {};
+  let pending: { state?: string; projectId?: string; mode?: DriveMode } = {};
   try {
     pending = JSON.parse(sessionStorage.getItem(PENDING) ?? "{}");
   } catch {}
@@ -260,6 +284,11 @@ export function DrivePicker({
         saveDriveToken({ token: back.token, exp: Date.now() + back.expiresIn * 1000 });
         sessionStorage.setItem(SCOPE_MARK, SCOPE);
       }
+      // 원문 PDF 화면에서 시작한 로그인이면 그 화면으로 돌려보냄
+      if (back.mode === "originals") {
+        location.replace(`/originals${back.projectId ? `?project=${encodeURIComponent(back.projectId)}` : ""}`);
+        return;
+      }
     }
     let alive = true;
     loadPicker()
@@ -297,19 +326,8 @@ export function DrivePicker({
 
   /** 구글 로그인 화면으로 이동 (돌아오면 위 효과가 피커를 연다) */
   function goToGoogle(mode: "files" | "folder" = "files") {
-    const state = crypto.randomUUID();
-    sessionStorage.setItem(PENDING, JSON.stringify({ state, projectId: latest.current.projectId, mode }));
-    const q = new URLSearchParams({
-      client_id: config.clientId,
-      redirect_uri: `${location.origin}${DRIVE_RETURN_PATH}`,
-      response_type: "token",
-      scope: SCOPE,
-      include_granted_scopes: "true",
-      state,
-      prompt: "select_account",
-    });
     setBusy("구글 로그인 화면으로 이동하는 중…");
-    location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
+    startDriveLogin(config.clientId, mode, latest.current.projectId);
   }
 
   /** 로그인된 뒤: 파일 선택 창 → 내려받기 → 글자 추출·저장 */
