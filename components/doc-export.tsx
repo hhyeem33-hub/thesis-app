@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 type Format = "pdf" | "hwpx" | "docx" | "html" | "md";
 
-function saveBlob(blob: Blob, name: string) {
+export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
@@ -19,7 +19,7 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 /** PDF: 인쇄용 창을 열고 인쇄 창을 띄운다 (대상: "PDF로 저장") */
-function printPdf(html: string) {
+export function printPdf(html: string) {
   const w = window.open("", "_blank");
   if (!w) return false;
   w.document.open();

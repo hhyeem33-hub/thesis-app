@@ -8,6 +8,7 @@ import { ProjectsSkeleton } from "@/components/page-skeletons";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { buttonVariants } from "@/components/ui/button";
 import { emptyDoc, getDoc } from "@/lib/documents";
+import { ONLINE } from "@/lib/online";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 
@@ -61,6 +62,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ project?: str
       <FinalPaper
         doc={d}
         projectId={project.id}
+        online={ONLINE}
         savedAt={doc && Date.parse(d.updatedAt) > 0 ? d.updatedAt : null}
         sources={sources.map(({ id, title, origin, type, bib }) => ({ id, title, origin, type, bib }))}
       />
