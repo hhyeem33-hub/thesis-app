@@ -434,7 +434,13 @@ if (process.argv.includes("--web-pdfs")) {
   const isPdf = (buf) => buf.length > 3000 && buf.subarray(0, 5).toString("latin1") === "%PDF-";
   const fixUrl = (u) => u.replace(/^https?:\/\/blog\.naver\.com\//, "https://m.blog.naver.com/");
   const webType = (it) => (it.type === "신문기사·웹자료" || it.type === "보고서·통계") && /^https?:\/\//.test(it.s.origin) && !linkedPdf(it);
-  const todo = items.filter(webType).filter((it) => !existsSync(path.join(base, it.folder, it.originalBase + ".pdf"))).slice(0, LIMIT);
+  const FAILED_FILE = path.join(ROOT, "data", "web-pdf-failed.json");
+  const failedMemo = readJson(FAILED_FILE, {});
+  const retry = process.argv.includes("--retry-failed");
+  const todo = items
+    .filter(webType)
+    .filter((it) => !existsSync(path.join(base, it.folder, it.originalBase + ".pdf")) && (retry || !failedMemo[it.s.id]))
+    .slice(0, LIMIT);
   console.log("PDF 로 저장할 자료 " + todo.length + "개 (한 번에 " + LIMIT + "개, " + DELAY / 1000 + "초 간격) · 브라우저: " + (browser ? path.basename(browser) : "없음"));
   const srcFile = path.join(ROOT, "data", "sources.json");
   const backup = path.join(ROOT, "data", "sources.before-web-pdf.json");
@@ -498,19 +504,26 @@ if (process.argv.includes("--web-pdfs")) {
     });
     writeFileSync(srcFile, JSON.stringify(next, null, 2), "utf8");
   }
-  if (failed.length) {
+  // 실패는 data/web-pdf-failed.json 에 기억 → 다음 실행에서 건너뜀 (--retry-failed 면 다시 시도)
+  for (const f of failed) failedMemo[f.it.s.id] = { title: f.it.title, type: f.it.type, url: f.url, error: f.error, at: new Date().toISOString() };
+  for (const x of saved) delete failedMemo[x.it.s.id];
+  writeFileSync(FAILED_FILE, JSON.stringify(failedMemo, null, 2), "utf8");
+  const savedIds = new Set(saved.map((x) => x.it.s.id));
+  const left = items.filter(webType).filter((it) => !savedIds.has(it.s.id) && !failedMemo[it.s.id] && !existsSync(path.join(base, it.folder, it.originalBase + ".pdf"))).length;
+  // 남은 게 없으면 지금까지의 실패를 엑셀 하나로 (실행마다 파일을 만들지 않게)
+  const allFailed = Object.values(failedMemo);
+  if (left === 0 && allFailed.length) {
     const outDir = path.join(base, OUT_FOLDER);
     mkdirSync(outDir, { recursive: true });
     const fname = freeName(outDir, "웹PDF_실패목록_" + new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) + ".xlsx");
     writeFileSync(
       path.join(outDir, fname),
-      await makeXlsx("실패 목록", ["번호", "제목", "유형", "주소", "까닭"], failed.map((f, i) => [i + 1, f.it.title, f.it.type, { link: f.url }, f.error]), [6, 60, 14, 60, 40]),
+      await makeXlsx("실패 목록", ["번호", "제목", "유형", "주소", "까닭"], allFailed.map((f, i) => [i + 1, f.title, f.type, { link: f.url }, f.error]), [6, 60, 14, 60, 40]),
       { flag: "wx" }
     );
     console.log("실패 목록: " + OUT_FOLDER + "/" + fname);
   }
-  const left = items.filter(webType).length - saved.length - failed.length;
-  console.log("저장 " + saved.length + "개 · 실패 " + failed.length + "개 · 아직 남은 것 " + Math.max(0, left) + "개");
+  console.log("저장 " + saved.length + "개 · 실패 " + failed.length + "개 · 지금까지 실패 " + allFailed.length + "개 · 아직 남은 것 " + left + "개");
   process.exit(0);
 }
 
