@@ -533,14 +533,17 @@ if (LISTS) {
   // 찾은 원문 PDF 이름을 규칙(연도_저자_제목.pdf)으로 맞춘다 — 같은 폴더 안에서 이름만 바꿈, 같은 이름이 있으면 _2
   // (처음부터 있던 원본 PDF(PDF_OF)는 자료 카드에 그 이름이 적혀 있어서 그대로 둔다)
   for (const [it, n] of originals) {
-    if (n === originalName(it) || n === PDF_OF[it.key]) continue;
+    // 이미 규칙대로인 이름(같은 제목이 겹쳐 _2·_3 이 붙은 것 포함)은 그대로
+    const stem = originalName(it).replace(/\.pdf$/i, "");
+    if (n === originalName(it) || n === PDF_OF[it.key] || (n.startsWith(stem + "_") && /^_\d+\.pdf$/i.test(n.slice(stem.length)))) continue;
     const dir = path.join(base, it.folder);
     const to = freeName(dir, originalName(it));
     renameSync(path.join(dir, n), path.join(dir, to));
     originals.set(it, to);
     console.log(`원문 이름 맞춤: ${it.folder}/${n} → ${to}`);
   }
-  const missing = items.filter((it) => !existsSync(path.join(base, it.folder, cardName(it))));
+  // 원문이 연결돼 카드를 보관함으로 옮긴 자료는 빼고
+  const missing = items.filter((it) => !linkedPdf(it) && !existsSync(path.join(base, it.folder, cardName(it))));
   for (const it of missing) console.log(`  ! 폴더에 자료 카드가 없어요: ${it.folder}/${cardName(it)}`);
   const stamp = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).replace(/:/g, "").replace(" ", "_").slice(0, 15);
   const old = path.join(ARCHIVE, "중복 폴더", `예전 00_목록 (${stamp})`);
@@ -551,7 +554,8 @@ if (LISTS) {
     if (!existsSync(file)) continue;
     const dir = path.join(old, f);
     mkdirSync(dir, { recursive: true });
-    copyFileSync(file, path.join(dir, "00_목록.xlsx"), constants.COPYFILE_EXCL);
+    // 같은 분에 두 번 돌리면 보관 폴더가 겹쳐서 _2 를 붙임
+    copyFileSync(file, path.join(dir, freeName(dir, "00_목록.xlsx")), constants.COPYFILE_EXCL);
     listOverwrite.add(path.resolve(file));
     console.log(`예전 목록 보관(복사): ${f}/00_목록.xlsx → ${rel(dir)}`);
   }
@@ -610,7 +614,7 @@ if (LISTS) {
     if (existsSync(file)) {
       const dir = path.join(old, "_프로젝트 맨 위");
       mkdirSync(dir, { recursive: true });
-      copyFileSync(file, path.join(dir, name), constants.COPYFILE_EXCL);
+      copyFileSync(file, path.join(dir, freeName(dir, name)), constants.COPYFILE_EXCL);
       listOverwrite.add(path.resolve(file));
     }
     writeNew(
