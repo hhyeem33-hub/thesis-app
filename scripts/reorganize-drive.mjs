@@ -7,7 +7,7 @@
 //            06_영상자료 07_원고 08_출력물 99_분류확인필요 + 자료마다 .docx + 폴더마다 00_목록.xlsx
 // 규칙: 아무것도 지우거나 덮어쓰지 않는다. 같은 이름이 이미 있으면 새 파일은 건너뛰고, 옮길 때는 _2 를 붙인다.
 //       예전 폴더·연습용 프로젝트 폴더는 '_정리 전 보관' 으로 옮기기만 한다. 옵시디언은 읽지도 쓰지도 않는다.
-import { copyFileSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -321,7 +321,8 @@ if (SAMPLE) {
   console.log(`\n견본을 만들었어요: ${SAMPLE}`);
   process.exit(0);
 }
-if (!APPLY) {
+// --trash-cards 는 --apply 없이 돌리면 지울 개수만 보여 줌 (아래 그 블록에서 처리)
+if (!APPLY && !process.argv.includes("--trash-cards")) {
   console.log("\n확인만 했어요. 실제로 하려면 --apply 를 붙여 다시 실행해요.");
   process.exit(0);
 }
@@ -411,6 +412,87 @@ const originalOf = (it) => originals.get(it) ?? "";
 
 // ── --archive-cards: 원문 PDF 가 연결된 자료의 자료 카드 PDF 를 '_정리 전 보관/자료카드_pdf/<프로젝트>/<같은 폴더>' 로 옮김 (지우지 않음) ──
 const linkedPdf = (it) => !!(it.s.bib?.pdf || it.s.bib?.originalPdf || originals.has(it));
+
+// ── --trash-cards: 앱이 만든 자료 카드(PDF·DOCX)를 구글 드라이브 휴지통으로 ──────────────────
+//   (드라이브 데스크톱 폴더에서 지우면 드라이브 휴지통으로 가서 30일 안에 되살릴 수 있음)
+//   대상: 프로젝트 01~06 폴더(국내·중국 포함) + _정리 전 보관/자료카드_pdf·자료카드_docx
+//   지키는 것: 앱이 원문으로 연결한 파일, 카드 이름이 아닌 파일(원문·직접 받은 파일), 00_목록, 07·08·09·99 폴더
+//   카드 = 정리 스크립트가 지은 그 자료의 카드 이름과 정확히 같은 파일. 카드 모양인데 정확히 같지 않으면 ‘헷갈림’ → 안 지움
+//   --apply 없이 = 폴더별 개수만 보여 줌
+if (process.argv.includes("--trash-cards")) {
+  const cardLike = (n) => /^.+_(\d{4}|연도미상)_.+\.(pdf|docx)$/i.test(n) && !/^(\d{4}|연도미상)_/.test(n) && !/_원문\.pdf$/i.test(n);
+  const linkedRel = new Set(
+    readJson(path.join(ROOT, "data", "sources.json"), [])
+      .flatMap((s) => [s.bib?.pdf?.path, s.bib?.originalPdf])
+      .filter(Boolean)
+      .map((p) => p.split(/[\\/]/).join("/"))
+  );
+  const relOf = (full) => path.relative(WORKROOM, full).split(path.sep).join("/");
+  const plan = []; // { group, trash: [full], keep: n, unsure: [{ full, why }] }
+  const walk = (dir) => {
+    const out = [];
+    if (!existsSync(dir)) return out;
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) out.push(...walk(full));
+      else if (e.name !== "desktop.ini") out.push(full);
+    }
+    return out;
+  };
+  // 1) 프로젝트 01~06 폴더 (각 폴더 바로 안 파일만 — 국내·중국은 따로 셈)
+  const TYPE_FOLDERS = ALL_FOLDERS.filter((f) => /^0[1-6]_/.test(f)).concat([MATERIAL_FOLDER["학위논문"], MATERIAL_FOLDER["학술지논문"]]);
+  for (const f of [...new Set(TYPE_FOLDERS)]) {
+    const dir = path.join(base, f);
+    const exact = new Set(items.filter((it) => it.folder === f).flatMap((it) => [`${cardBase(it)}.pdf`, it.fileName]));
+    const g = { group: f, trash: [], keep: 0, unsure: [] };
+    for (const n of listFiles(dir)) {
+      const full = path.join(dir, n);
+      if (statSync(full).isDirectory()) continue;
+      const linked = linkedRel.has(relOf(full));
+      if (linked && exact.has(n)) g.unsure.push({ full, why: "앱이 원문으로 연결했는데 이름이 카드와 같음" });
+      else if (linked) g.keep++;
+      else if (exact.has(n)) g.trash.push(full);
+      else if (cardLike(n)) g.unsure.push({ full, why: "카드 이름 모양이지만 이 폴더 자료의 카드 이름과 다름" });
+      else g.keep++;
+    }
+    plan.push(g);
+  }
+  // 2) 보관함의 카드 폴더
+  for (const sub of ["자료카드_pdf", "자료카드_docx"]) {
+    const g = { group: `_정리 전 보관/${sub}`, trash: [], keep: 0, unsure: [] };
+    for (const full of walk(path.join(ARCHIVE, sub))) {
+      const n = path.basename(full);
+      if (linkedRel.has(relOf(full))) g.unsure.push({ full, why: "앱이 원문으로 연결한 파일" });
+      else if (cardLike(n)) g.trash.push(full);
+      else g.unsure.push({ full, why: "카드 이름 모양이 아님" });
+    }
+    plan.push(g);
+  }
+  console.log("\n폴더 · 지울 카드 · 남길 파일(원문 등) · 헷갈림(안 지움)");
+  for (const g of plan) console.log(`  ${g.group.padEnd(30)} ${String(g.trash.length).padStart(4)} · ${String(g.keep).padStart(4)} · ${g.unsure.length}`);
+  const total = plan.reduce((a, g) => a + g.trash.length, 0);
+  console.log(`합계: 지울 카드 ${total}개 · 남길 파일 ${plan.reduce((a, g) => a + g.keep, 0)}개 · 헷갈림 ${plan.reduce((a, g) => a + g.unsure.length, 0)}개`);
+  for (const g of plan) for (const u of g.unsure) console.log(`  ? ${relOf(u.full)} — ${u.why}`);
+  if (!APPLY) {
+    console.log("\n확인만 했어요. 지우려면 --apply 를 붙여요 (드라이브 휴지통으로, 30일 안에 되살릴 수 있음).");
+    process.exit(0);
+  }
+  let done = 0;
+  const failed = [];
+  for (const g of plan)
+    for (const full of g.trash) {
+      try {
+        if (!inside(full)) throw new Error("논문작업실 밖");
+        unlinkSync(full);
+        done++;
+      } catch (e) {
+        failed.push(`${relOf(full)}: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+  console.log(`휴지통으로 보냄 ${done}개 · 실패 ${failed.length}개`);
+  for (const f of failed) console.log("  실패:", f);
+  process.exit(0);
+}
 if (process.argv.includes("--archive-cards")) {
   const targets = items.filter((it) => linkedPdf(it) && existsSync(path.join(base, it.folder, `${cardBase(it)}.pdf`)));
   console.log(`원문이 연결된 자료 ${items.filter(linkedPdf).length}개 · 옮길 카드 PDF ${targets.length}개`);
