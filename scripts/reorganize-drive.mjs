@@ -512,7 +512,8 @@ if (process.argv.includes("--web-pdfs")) {
   const left = items.filter(webType).filter((it) => !savedIds.has(it.s.id) && !failedMemo[it.s.id] && !existsSync(path.join(base, it.folder, it.originalBase + ".pdf"))).length;
   // 남은 게 없으면 지금까지의 실패를 엑셀 하나로 (실행마다 파일을 만들지 않게)
   const allFailed = Object.values(failedMemo);
-  if (left === 0 && allFailed.length) {
+  // 이번에 한 일이 있을 때만 (할 일 없이 다시 돌리면 같은 목록이 또 생기지 않게)
+  if (left === 0 && allFailed.length && todo.length) {
     const outDir = path.join(base, OUT_FOLDER);
     mkdirSync(outDir, { recursive: true });
     const fname = freeName(outDir, "웹PDF_실패목록_" + new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) + ".xlsx");
