@@ -23,7 +23,7 @@ export function SidebarProjectPicker({ projects, current }: { projects: { id: st
     );
   return (
     <label className="mx-2 flex flex-col gap-1">
-      <span className="text-[11px] font-medium text-muted-foreground">프로젝트</span>
+      <span className="text-[11px] font-medium text-sidebar-foreground/70">프로젝트</span>
       <select
         value={value}
         disabled={pending}
@@ -38,7 +38,7 @@ export function SidebarProjectPicker({ projects, current }: { projects: { id: st
             router.refresh();
           });
         }}
-        className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
+        className="h-9 w-full rounded-lg border border-sidebar-border bg-sidebar-accent px-2 text-sm font-medium text-sidebar-accent-foreground outline-none [&_option]:bg-white [&_option]:text-neutral-900 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
       >
         {projects.map((p) => (
           <option key={p.id} value={p.id}>

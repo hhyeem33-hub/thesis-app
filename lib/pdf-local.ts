@@ -69,8 +69,11 @@ export async function driveIdIndex(): Promise<Map<string, string>> {
 /** 프로젝트 폴더의 유형별 폴더(01~06, 하위 폴더 포함)에 있는 PDF — 앱이 만든 자료 카드·목록은 빼고 */
 export async function scanProjectPdfs(projectName: string): Promise<PdfCandidate[]> {
   const root = await workroomDir();
-  const base = path.join(root, projectName);
-  if (!existsSync(/*turbopackIgnore: true*/ base)) throw new Error(`드라이브에 ‘${projectName}’ 폴더가 없어요.`);
+  // 프로젝트 이름과 같은 폴더가 없으면(예: ‘AI 논문’) 논문작업실의 모든 프로젝트 폴더 (보관·공유 폴더 빼고)
+  const own = path.join(root, projectName);
+  const bases = existsSync(/*turbopackIgnore: true*/ own)
+    ? [own]
+    : (await fs.readdir(/*turbopackIgnore: true*/ root, { withFileTypes: true })).filter((e) => e.isDirectory() && !/^(_|공유$)/.test(e.name)).map((e) => path.join(root, e.name));
   const ids = await driveIdIndex();
   const out: PdfCandidate[] = [];
   const walk = async (dir: string) => {
@@ -83,7 +86,8 @@ export async function scanProjectPdfs(projectName: string): Promise<PdfCandidate
       }
     }
   };
-  for (const e of await fs.readdir(/*turbopackIgnore: true*/ base, { withFileTypes: true })) if (e.isDirectory() && TYPE_FOLDERS.test(e.name)) await walk(path.join(base, e.name));
+  for (const base of bases)
+    for (const e of await fs.readdir(/*turbopackIgnore: true*/ base, { withFileTypes: true })) if (e.isDirectory() && TYPE_FOLDERS.test(e.name)) await walk(path.join(base, e.name));
   return out;
 }
 

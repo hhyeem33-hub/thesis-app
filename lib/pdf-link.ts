@@ -66,8 +66,11 @@ export type PdfCandidate = { name: string; path?: string; driveId?: string; /** 
 
 const norm = (t: string) => t.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-/** 정리 스크립트가 만든 자료 카드("저자_연도_제목.pdf")·목록은 원문이 아님 */
-export const isAppCard = (name: string) => /^00_목록/.test(name) || (/^.+_(\d{4}|연도미상)_.+\.(pdf|docx)$/i.test(name) && !/^(\d{4}|연도미상)_/.test(name) && !/_원문\.pdf$/i.test(name));
+/**
+ * 원문이 아닌 파일: 목록(00_목록). 예전 자료 카드("저자_연도_제목.pdf")는 2026-12-06 에 모두 휴지통으로 보냈고,
+ * 지금 그 이름 꼴의 PDF 는 실제 원문이라 원문으로 친다.
+ */
+export const isAppCard = (name: string) => /^00_목록/.test(name);
 
 function score(s: SourceLike, c: PdfCandidate) {
   const name = norm(c.name.replace(/\.pdf$/i, ""));

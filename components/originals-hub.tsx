@@ -160,7 +160,7 @@ export function OriginalsHub({
       <Card>
         <CardHeader>
           <CardTitle>원문 연결</CardTitle>
-          <CardDescription>드라이브 ‘논문작업실/{projectName}’의 PDF 를 제목·저자·연도로 자료와 짝지어요 (헷갈리는 것만 물어봐요).</CardDescription>
+          <CardDescription>드라이브 ‘논문작업실’의 원본 자료 폴더(01~06·자료(원본), 하위 폴더까지) PDF 를 제목·저자·연도로 자료와 짝지어요 (헷갈리는 것만 물어봐요).</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">

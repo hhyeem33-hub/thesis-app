@@ -52,11 +52,16 @@ export async function listProjectPdfs(token: string, projectName: string) {
   const esc = (t: string) => t.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const [room] = await api(auth, `name = '논문작업실' and mimeType = '${FOLDER}' and 'root' in parents and trashed = false`);
   if (!room) throw new Error("내 드라이브에 ‘논문작업실’ 폴더가 없어요.");
+  // 프로젝트 이름과 같은 폴더가 있으면 그 폴더만, 없으면(예: ‘AI 논문’) 논문작업실의 모든 프로젝트 폴더 (보관·공유 폴더 빼고)
   const [proj] = await api(auth, `name = '${esc(projectName)}' and mimeType = '${FOLDER}' and '${room.id}' in parents and trashed = false`);
-  if (!proj) throw new Error(`‘논문작업실’ 안에 ‘${projectName}’ 폴더가 없어요.`);
-  const dirs = (await api(auth, `'${proj.id}' in parents and mimeType = '${FOLDER}' and trashed = false`))
-    .filter((f) => SOURCE_DIR.test(f.name))
-    .map((f) => ({ id: f.id, path: `${projectName}/${f.name}` }));
+  const projs = proj
+    ? [proj]
+    : (await api(auth, `'${room.id}' in parents and mimeType = '${FOLDER}' and trashed = false`)).filter((f) => !/^(_|공유$)/.test(f.name));
+  const dirs: { id: string; path: string }[] = [];
+  for (const pf of projs)
+    for (const f of await api(auth, `'${pf.id}' in parents and mimeType = '${FOLDER}' and trashed = false`))
+      if (SOURCE_DIR.test(f.name)) dirs.push({ id: f.id, path: `${pf.name}/${f.name}` });
+  if (!dirs.length) throw new Error("‘논문작업실’ 안에서 원본 자료 폴더(01~06, 자료(원본))를 찾지 못했어요.");
   return walk(auth, dirs);
 }
 

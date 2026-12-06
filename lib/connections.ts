@@ -26,7 +26,7 @@ export type CheckResult = {
 };
 
 /** 오래 걸리면 실패로 (네트워크가 막혔을 때 화면이 멈추지 않게) */
-function withTimeout<T>(p: Promise<T>, ms = 8000): Promise<T> {
+function withTimeout<T>(p: Promise<T>, ms = 15000): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${ms / 1000}초 안에 응답이 없어요`)), ms))]);
 }
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
