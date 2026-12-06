@@ -4,7 +4,9 @@ import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
 import { SettingsSkeleton } from "@/components/page-skeletons";
+import { PlanSettings } from "@/components/plan-settings";
 import { ProjectResearchForm } from "@/components/project-research-form";
+import { getDoc } from "@/lib/documents";
 import { ResearchForm } from "@/components/research-form";
 import { getProjectResearch } from "@/lib/research";
 import { getResearch } from "@/lib/sources";
@@ -14,8 +16,8 @@ export default function ResearchPage({ searchParams }: { searchParams: Promise<{
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="연구 설정"
-        description="프로젝트마다 연구 목적·키워드·관점·질문·목차를 적어요. AI 판단과 AI 초안이 이 기준을 써요."
+        title="연구 주제·분량"
+        description="연구 목적·질문·분석 기준과 분량 목표를 적어요. AI 판단·집필이 이 기준을 써요."
       />
       <Suspense fallback={<SettingsSkeleton />}>
         <ResearchContent searchParams={searchParams} />
@@ -35,17 +37,19 @@ async function ResearchContent({ searchParams }: { searchParams: Promise<{ proje
       projects,
       project,
       research: project ? await getProjectResearch(project.id) : null,
+      doc: project ? await getDoc(project.id) : null,
       common: await getResearch(),
     };
   } catch (e) {
     return <DataError error={e} />;
   }
-  const { projects, project, research, common } = data;
+  const { project, research, common, doc } = data;
   return (
     <div className="flex flex-col gap-6">
       {project && research ? (
         <>
           <ProjectResearchForm key={project.id} projectId={project.id} initial={research} />
+          <PlanSettings key={`plan-${project.id}`} projectId={project.id} body={doc?.body ?? ""} initial={doc?.plan} />
         </>
       ) : (
         <p className="text-sm text-muted-foreground">프로젝트를 먼저 만들면 프로젝트별 연구 설정을 적을 수 있어요.</p>

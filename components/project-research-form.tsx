@@ -73,7 +73,7 @@ export function ProjectResearchForm({ projectId, initial }: { projectId: string;
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-purpose">연구 목적</Label>
+              <Label htmlFor="r-purpose">연구 주제·목적</Label>
               <Textarea
                 id="r-purpose"
                 value={purpose}
@@ -101,7 +101,7 @@ export function ProjectResearchForm({ projectId, initial }: { projectId: string;
               )}
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-perspective">나의 관점</Label>
+              <Label htmlFor="r-perspective">분석 기준 (나의 관점)</Label>
               <Textarea
                 id="r-perspective"
                 value={perspective}
@@ -121,7 +121,7 @@ export function ProjectResearchForm({ projectId, initial }: { projectId: string;
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-outline">목차 (/ 로 구분)</Label>
+              <Label htmlFor="r-outline">목차 (/ 로 구분 · AI 집필 ① 목차에서 승인하면 여기로 들어와요)</Label>
               <Input
                 id="r-outline"
                 value={outline}
