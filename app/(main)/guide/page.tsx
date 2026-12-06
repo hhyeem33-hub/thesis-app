@@ -15,14 +15,14 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const flow = `flowchart LR
-  R[/연구 설정<br/>목적·키워드·질문·목차/] -.기준.-> B
-  A([자료 수집<br/>KCI·옵시디언·파일·목록]) --> B[AI 판단<br/>관련도·토픽·근거·신뢰도]
-  B --> C{연구자 확정}
-  C -->|채택| D[글쓰기·각주<br/>자료로 출처 각주]
-  C -->|보류·제외| X[(라이브러리에 보관)]
-  D --> E[참고문헌<br/>외대 양식 자동 정리]
-  E --> F[HWPX 내려받기<br/>한국외대 학위논문 양식]
-  D -.저장할 때마다.-> H[(히스토리)]`;
+  R[/연구 설정<br/>주제·질문·분석 기준·분량/] -.기준.-> B
+  A([자료 수집<br/>KCI·드라이브·옵시디언·링크·엑셀·PDF]) --> B[자료 분석<br/>AI 판단 → 채택·보류·제외]
+  A -.원문 PDF 연결.-> P[(구글 드라이브<br/>자료 원본)]
+  B -->|채택 자료 원문·분석 결과| W[AI 집필<br/>목차 → 초록 → 장별 → 검토]
+  W --> F[최종 원고<br/>학술지·학위논문 양식]
+  F --> O[출력<br/>PDF·DOCX·HWPX]
+  O -.교수님 피드백.-> W
+  W -.저장마다.-> H[(히스토리)]`;
 
 const steps = [
   {
@@ -30,49 +30,49 @@ const steps = [
     title: "0. 연구 설정",
     href: "/research",
     menu: "연구 설정",
-    text: "프로젝트마다 연구 목적, 핵심 키워드, 나의 관점, 연구 질문, 목차를 적어요. AI가 이걸 기준으로 판단하고 초안을 써요. 고칠 때마다 이력이 남아요.",
+    text: "프로젝트를 고르고 연구 주제·연구 질문·분석 기준과 분량(학술지 20쪽 등)을 적어요. AI 판단과 집필이 이 기준을 써요.",
   },
   {
     icon: <FilePlus2 />,
     title: "1. 자료 수집",
     href: "/sources/new",
     menu: "자료 수집",
-    text: "KCI 검색, 옵시디언 가져오기, 파일 올리기(PDF·Word·txt·md), 직접 입력, 엑셀·CSV 목록으로 모아요. 같은 자료는 두 번 들어가지 않아요.",
+    text: "KCI·구글 드라이브·옵시디언·링크·엑셀·PDF 로 자료를 모으고, 드라이브의 원문 PDF 를 자료와 짝지어요. 받을 원문 목록도 여기 있어요.",
   },
   {
     icon: <Sparkles />,
-    title: "2. AI 판단",
+    title: "2. 자료 분석",
     href: "/sources",
-    menu: "자료 관리",
-    text: "Claude가 자료마다 관련도 1~5등급, 제안 토픽, 관련 키워드, 분류 근거, 신뢰도를 매겨요. 들어오자마자 판단하거나, ‘미판단 판단’ 버튼으로 한꺼번에 해요.",
+    menu: "자료 분석",
+    text: "AI가 관련도·토픽·근거를 매기고, 서가에서 유형·연도·관련도로 골라 채택·보류·제외를 정해요. 연표·원문 보기·공유·소비자 후기 분석도 여기 있어요.",
   },
   {
     icon: <ListChecks />,
-    title: "3. 연구자 확정 (채택)",
-    href: "/sources",
-    menu: "자료 관리 → 채택·보류·제외·자세히",
-    text: "AI 판단은 제안일 뿐, 최종 결정은 연구자가 해요. 자세히 창에서 최종 토픽·확정 키워드·내 관점 메모를 남기면 분류 기록이 쌓여요.",
+    title: "3. 목차·초록",
+    href: "/write?step=outline",
+    menu: "AI 집필 → ① 목차 · ② 초록",
+    text: "AI가 자료 분석을 근거로 목차를 비평하면, 내 의견을 적어 고치게 하고 승인해요. 초록·주제어도 AI 초안을 받아 고쳐요.",
   },
   {
     icon: <NotebookPen />,
-    title: "4. 글쓰기·각주",
+    title: "4. 장별 집필·검토",
     href: "/write",
-    menu: "글쓰기",
-    text: "프로젝트 원고를 쓰고, 글자를 선택해 ‘각주 달기’ 또는 ‘자료로 각주’를 눌러요. AI 초안을 불러와 이어 쓸 수 있고, 저장할 때마다 히스토리가 남아요.",
+    menu: "AI 집필 → ③ 장별 집필 · ④ AI 검토",
+    text: "채택 자료의 원문과 분석 결과만 근거로 장마다 초안을 받아요. 각주·참고문헌은 외대 양식으로 자동, 근거 없는 문장은 [보완 필요]. 검토로 중복·계획형 문장·근거 없는 주장을 찾아요.",
   },
   {
     icon: <BookMarked />,
-    title: "5. 참고문헌",
-    href: "/write",
-    menu: "글쓰기 → 참고문헌 탭",
-    text: "출처 각주에 쓴 자료가 외대 양식(국문 「논문」『학술지·책』, 한국어→중국어→영어)으로 자동 정리돼요. 모르는 칸은 [보완 필요]로 표시돼요.",
+    title: "5. 최종 원고",
+    href: "/final",
+    menu: "AI 집필 → ⑤ 최종 원고",
+    text: "학술지·학위논문 양식(A4)으로 보고 최종 확인을 해요. 덜 쓴 곳은 노랗게 보여요.",
   },
   {
     icon: <FileDown />,
-    title: "6. HWPX",
-    href: "/write",
-    menu: "글쓰기 → HWPX 탭",
-    text: "본문·각주·참고문헌을 한국외대 학위논문 양식(또는 내가 올린 양식)의 한글 파일로 내려받아요. 내 컴퓨터에서 실행할 때 돼요.",
+    title: "6. 출력·피드백",
+    href: "/write?step=export",
+    menu: "AI 집필 → ⑥ 출력 · ⑦ 피드백 반영",
+    text: "PDF·DOCX·HWPX 로 내보내요(온라인에서도). 교수님 피드백은 고칠 목록으로 나눠 하나씩 반영하고, 고칠 때마다 히스토리에 남아요.",
   },
 ];
 
@@ -81,12 +81,12 @@ export default function GuidePage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="작동 방법"
-        description="자료를 모으면 AI가 내 연구 기준으로 판단하고, 연구자가 최종 확정한 자료로 논문을 써서 HWPX로 내보내요."
+        description="자료 수집 → 자료 분석 → AI 집필 → 출력, 한 프로젝트로 논문을 끝까지 써요."
       />
       <Card>
         <CardHeader>
           <CardTitle>전체 흐름</CardTitle>
-          <CardDescription>자료 수집 → AI 판단 → 채택 → 글쓰기·각주 → 참고문헌 → HWPX</CardDescription>
+          <CardDescription>자료 수집 → 자료 분석 → AI 집필 → 출력</CardDescription>
         </CardHeader>
         <CardContent>
           <MermaidDiagram chart={flow} />

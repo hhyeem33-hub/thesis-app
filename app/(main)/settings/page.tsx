@@ -16,8 +16,8 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="설정"
-        description="프로젝트 폴더를 만들 위치예요. 처음에는 컴퓨터에서 자동으로 찾아 채워져요."
+        title="경로·키"
+        description="옵시디언·드라이브 폴더 위치와 AI·KCI 키를 넣어요."
       />
       <Suspense fallback={<SettingsSkeleton />}>
         <SettingsContent />

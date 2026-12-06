@@ -10,8 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { drivePreviewUrl, driveViewUrl, type PdfLink } from "@/lib/pdf-link";
 
 /** 자료 상세: 원문 PDF 보기 — 구글 드라이브 미리보기를 앱 안에 (파일은 드라이브에만 있음) */
-export function PdfViewer({ sourceId, pdf, legacyPath, online }: { sourceId: string; pdf?: PdfLink; legacyPath?: string; online: boolean }) {
-  const [open, setOpen] = useState(false);
+export function PdfViewer({ sourceId, pdf, legacyPath, online, defaultOpen = false }: { sourceId: string; pdf?: PdfLink; legacyPath?: string; online: boolean; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [pending, start] = useTransition();
   const driveId = pdf?.driveId;
   const localPath = pdf?.path || legacyPath;
@@ -27,7 +27,7 @@ export function PdfViewer({ sourceId, pdf, legacyPath, online }: { sourceId: str
           <CardDescription>
             아직 원문이 연결되지 않았어요(원문 없음).{" "}
             <Link href="/originals" className="underline">
-              원문 PDF 화면
+              자료 수집 → 원문 PDF 연결
             </Link>
             에서 드라이브 PDF 와 짝지어 연결해요.
           </CardDescription>

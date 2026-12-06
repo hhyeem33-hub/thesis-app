@@ -16,8 +16,8 @@ export default function ConnectionsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="연결 설정"
-        description="옵시디언 · 구글 드라이브 · KCI · AI가 실제로 연결됐는지 확인해요. 초록은 연결됨, 회색은 연결 안 됨이고 이유와 고치는 곳을 알려 줘요."
+        title="연결 상태"
+        description="옵시디언 · 구글 드라이브 · KCI · AI 연결을 확인해요 (초록 = 연결됨)."
         action={<RefreshButton />}
       />
       <Suspense fallback={<SettingsSkeleton />}>

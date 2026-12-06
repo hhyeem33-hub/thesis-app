@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Ban, Check, FilePlus2, Library, Pause, Search, Star } from "lucide-react";
+import { Ban, Check, FilePlus2, Library, Pause, Search } from "lucide-react";
 import { toast } from "sonner";
 import { decideSource } from "@/app/source-actions";
 import { BulkClassify } from "@/components/bulk-classify";
@@ -12,6 +12,7 @@ import { SourceReviewDialog } from "@/components/source-review-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { MATERIAL_TYPES, materialTypeOf } from "@/lib/material-type";
 import { DECISION_LABEL, type Classification, type DecisionStatus, type Source } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -91,12 +92,18 @@ const DECIDE_BUTTONS = [
   { st: "excluded" as const, icon: Ban, on: "bg-muted-foreground text-background hover:bg-muted-foreground/90" },
 ];
 
-export function SourcesList({ sources, hasKey }: { sources: SourceListItem[]; hasKey: boolean }) {
+const selectClass = "h-8 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+
+export function SourcesList({ sources, hasKey, currentProjectId }: { sources: SourceListItem[]; hasKey: boolean; currentProjectId?: string }) {
   const [items, setItems] = useState(sources);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
-  const [coreOnly, setCoreOnly] = useState(false);
+  // 서가 칸: 이 프로젝트/전체 · 유형 · 연도 · 관련도
+  const [scope, setScope] = useState<"project" | "all">(currentProjectId && sources.some((s) => s.projectId === currentProjectId) ? "project" : "all");
+  const [mtype, setMtype] = useState("");
+  const [year, setYear] = useState("");
+  const [grade, setGrade] = useState(0);
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -120,7 +127,10 @@ export function SourcesList({ sources, hasKey }: { sources: SourceListItem[]; ha
       const status = s.classification?.decision?.status ?? "undecided";
       if (filter !== "all" && status !== filter) return false;
       if (kind !== "all" && kinds.get(s.id) !== kind) return false;
-      if (coreOnly && (s.classification?.relevance ?? 0) < 4) return false;
+      if (scope === "project" && s.projectId !== currentProjectId) return false;
+      if (mtype && (materialTypeOf(s) ?? "확인 필요") !== mtype) return false;
+      if (year && (s.bib?.year ?? "") !== year) return false;
+      if (grade && (s.classification?.relevance ?? 0) < grade) return false;
       if (!q) return true;
       return [
         s.title,
@@ -136,7 +146,8 @@ export function SourcesList({ sources, hasKey }: { sources: SourceListItem[]; ha
         .toLowerCase()
         .includes(q);
     });
-  }, [query, filter, kind, coreOnly, items, kinds]);
+  }, [query, filter, kind, scope, mtype, year, grade, currentProjectId, items, kinds]);
+  const years = useMemo(() => [...new Set(items.map((s) => s.bib?.year).filter((y): y is string => !!y))].sort().reverse(), [items]);
 
   const patch = (id: string, classification: Classification) =>
     setItems((list) => list.map((s) => (s.id === id ? { ...s, classification } : s)));
@@ -172,11 +183,6 @@ export function SourcesList({ sources, hasKey }: { sources: SourceListItem[]; ha
     );
   }
 
-  const chip = (active: boolean) =>
-    cn(
-      "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors",
-      active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-secondary"
-    );
 
   return (
     <div className="flex flex-col gap-3">
@@ -211,30 +217,45 @@ export function SourcesList({ sources, hasKey }: { sources: SourceListItem[]; ha
         </div>
       </div>
 
-      {/* 출처 종류 + 빠른 필터 */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="출처 종류와 빠른 필터">
-        {KIND_FILTERS.map((f) => (
-          <button key={f.id} type="button" aria-pressed={kind === f.id} className={chip(kind === f.id)} onClick={() => setKind(f.id)}>
-            {f.label}
-            <span className={cn("text-xs tabular-nums", kind === f.id ? "text-primary-foreground/80" : "text-muted-foreground")}>
-              {kindCounts[f.id]}
-            </span>
-          </button>
-        ))}
-        <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
-        <button type="button" aria-pressed={coreOnly} className={chip(coreOnly)} onClick={() => setCoreOnly((v) => !v)}>
-          <Star className="size-3.5" />
-          등급 4~5만
-        </button>
-        <button
-          type="button"
-          aria-pressed={filter === "adopted"}
-          className={chip(filter === "adopted")}
-          onClick={() => setFilter((f) => (f === "adopted" ? "all" : "adopted"))}
-        >
-          <Check className="size-3.5" />
-          채택만
-        </button>
+      {/* 서가 칸: 프로젝트 · 출처 · 유형 · 연도 · 관련도 */}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="서가 칸">
+        {currentProjectId && (
+          <select value={scope} onChange={(e) => setScope(e.target.value as "project" | "all")} className={selectClass} aria-label="프로젝트">
+            <option value="project">이 프로젝트</option>
+            <option value="all">모든 프로젝트</option>
+          </select>
+        )}
+        <select value={kind} onChange={(e) => setKind(e.target.value as KindFilter)} className={selectClass} aria-label="출처">
+          {KIND_FILTERS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.id === "all" ? "출처 전체" : f.label} ({kindCounts[f.id]})
+            </option>
+          ))}
+        </select>
+        <select value={mtype} onChange={(e) => setMtype(e.target.value)} className={selectClass} aria-label="유형">
+          <option value="">유형 전체</option>
+          {[...MATERIAL_TYPES, "확인 필요"].map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <select value={year} onChange={(e) => setYear(e.target.value)} className={selectClass} aria-label="연도">
+          <option value="">연도 전체</option>
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+        <select value={grade} onChange={(e) => setGrade(Number(e.target.value))} className={selectClass} aria-label="관련도">
+          <option value={0}>관련도 전체</option>
+          {[5, 4, 3, 2, 1].map((g) => (
+            <option key={g} value={g}>
+              관련도 {g}{g < 5 ? " 이상" : ""}
+            </option>
+          ))}
+        </select>
       </div>
 
       <p className="text-xs text-muted-foreground">

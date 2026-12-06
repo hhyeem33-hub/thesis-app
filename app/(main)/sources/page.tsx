@@ -1,6 +1,7 @@
+import { pickProject } from "@/lib/current-project";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Columns3, FileCheck2, FilePlus2, List } from "lucide-react";
+import { Columns3, FileCheck2, List } from "lucide-react";
 import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
@@ -8,7 +9,6 @@ import { ProjectsSkeleton } from "@/components/page-skeletons";
 import { SourcesKanban } from "@/components/sources-kanban";
 import { SourcesList, type SourceListItem } from "@/components/sources-list";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
 import { getAiKeyStatus } from "@/lib/ai";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
@@ -19,18 +19,12 @@ export default function SourcesPage({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="자료 관리"
-        description="모은 자료예요. 최근 수정한 순서로 보여요. 제목을 누르면 자세히 볼 수 있어요."
+        title="서가"
+        description="유형·연도·관련도로 골라 보고, 채택·보류·제외를 정해요."
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Suspense fallback={null}>
-              <ViewToggle searchParams={searchParams} />
-            </Suspense>
-            <Link href="/sources/new" className={buttonVariants()}>
-              <FilePlus2 />
-              자료 수집
-            </Link>
-          </div>
+          <Suspense fallback={null}>
+            <ViewToggle searchParams={searchParams} />
+          </Suspense>
         }
       />
       <Suspense fallback={<ProjectsSkeleton />}>
@@ -46,10 +40,11 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<{ view?:
   let data;
   try {
     data = await Promise.all([getSources(), getProjects(), getAiKeyStatus()]);
+    data = [...data, await pickProject(data[1])] as const;
   } catch (e) {
     return <DataError error={e} />;
   }
-  const [sources, projects, keyStatus] = data;
+  const [sources, projects, keyStatus, current] = data;
   const names = new Map(projects.map((p) => [p.id, p.name]));
   // 본문 전체 대신 검색용 앞부분만 화면으로 보낸다
   const items: SourceListItem[] = sources.map(({ content, ...s }) => ({
@@ -76,9 +71,8 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<{ view?:
       <Link href="/originals" className="flex w-fit items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm hover:bg-accent/50">
         <FileCheck2 className="size-4 text-success" />
         원문 있음 <b className="tabular-nums">{pdf.have}</b> / 전체 <span className="tabular-nums">{pdf.total}</span>
-        <span className="text-xs text-muted-foreground">· 원문 PDF 연결하기</span>
       </Link>
-      <SourcesList sources={items} hasKey={keyStatus.source !== "none" || ONLINE} />
+      <SourcesList sources={items} hasKey={keyStatus.source !== "none" || ONLINE} currentProjectId={current?.id} />
     </div>
   );
 }
