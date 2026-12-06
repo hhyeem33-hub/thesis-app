@@ -42,6 +42,8 @@
 
 ## 코드 구조 메모
 
+- **메뉴 5개 구조(2026-12-06, 교수님 피드백)**: 사이드바 = 대시보드·자료 수집·자료 분석·AI 집필·연구 설정 + 맨 위 프로젝트 고르기(`components/sidebar-project-picker.tsx` → `app/project-actions.ts` setCurrentProject, 쿠키 `cur_project`). 화면마다 `pickProject(projects, ?project=)`(`lib/current-project.ts`: 주소 → 쿠키 → 기본 프로젝트 → 첫째). 메뉴 안 탭은 `lib/sections.ts` SECTIONS(+`components/section-tabs.tsx`, 레이아웃에서 자동) — 수집: /sources/new(탭 KCI·구글 드라이브·옵시디언·링크(스크립트 붙여넣기)·엑셀·PDF)·/originals(원문 PDF 연결: 구글 로그인 또는 폴더 공유 링크 `lib/drive-list.ts`)·/originals/list(받을 원문 목록) / 분석: /sources(서가, 범위·출처·유형·연도·관련도)·/classify·/sources/stats(예전 대시보드 그래프)·/timeline·/viewer(원문 보기·공유)·/reviews / 집필: /write?step=outline(① 목차 `outline-studio.tsx`: AI 비평→내 의견→AI 수정→승인 = 연구 설정 목차로)·abstract·(장별 집필 = /write, 위에 ‘AI 초안 — 원문과 대조 후 사용’)·review(`review-panel.tsx`: 규칙+AI, 중복·계획형·근거 없음)·/final(학술지/학위논문 양식)·export·feedback(`feedback-panel.tsx`) / 설정: /research(주제·분석 기준·분량 `plan-settings.tsx`)·/projects·/connections·/settings·/guide. 서버 함수 `app/writing-step-actions.ts`. `ThesisDoc.outlinePlan·review·feedback·plan` 은 서버가 관리 → 편집기 저장(cleanDoc)·되돌리기가 덮어쓰지 않음. 분량 기준 `lib/writing.ts` PAGE_CHARS 1600·TARGET_PAGES 20. 장별 초안의 근거 없는 문장은 [보완 필요]. 다운로드 폴더 읽기는 없앰. 드라이브 프로젝트 폴더 = `자료(원본)` + `AI 결과물`(예전 ‘AI 작성글’도 셈, `lib/folders.ts`).
+
 - `lib/store.ts`: JSON 파일 읽기/쓰기, 경로 자동 감지 / `lib/folders.ts`: 폴더 생성 (보호 규칙 구현) / `lib/validate.ts`: 이름 검사 (화면·서버 공용)
 - `app/actions.ts`: 서버 함수 (프로젝트 생성, 다시 시도, 폴더 열기, 설정 저장)
 - `lib/ai.ts`: Claude API (모델 `claude-haiku-5-5`, 원고 JSON 구조화 출력). 키 순서: 환경 변수 `ANTHROPIC_API_KEY`(버셀) → `data/ai-key.json`(설정 화면에서 저장, gitignore). 키 원문은 브라우저로 보내지 않음(끝 4자리만). AI 초안은 `make_hwpx.py --project`로 저장, 버셀(`VERCEL` 환경 변수)에서는 저장 생략.
