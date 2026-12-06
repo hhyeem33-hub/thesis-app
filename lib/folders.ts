@@ -9,7 +9,10 @@ import type { FolderStatus, Project } from "./types";
 // - 파일은 "wx" 플래그로만 쓴다: 이미 있으면 덮어쓰지 않고 그대로 둔다.
 
 export const APP_FOLDER = "논문작업실";
-export const AI_FOLDER = "AI 작성글";
+/** 프로젝트 폴더 = 자료(원본) + AI 결과물 (2026-12-06 교수님 피드백). 예전 프로젝트의 ‘AI 작성글’도 그대로 셈 */
+export const AI_FOLDER = "AI 결과물";
+export const OLD_AI_FOLDER = "AI 작성글";
+export const SOURCE_FOLDER = "자료(원본)";
 export const OVERVIEW_NOTE = "00_프로젝트 개요.md";
 
 /** <root>\논문작업실\<이름> 경로. 이름이 폴더 밖으로 벗어나지 못하게 확인한다. */
@@ -53,7 +56,8 @@ ${project.description || "(설명 없음)"}
 
 ## 폴더 안내
 - 이 폴더: 연구 자료와 메모를 정리하는 곳
-- 구글 드라이브 \`내 드라이브/${APP_FOLDER}/${project.name}/${AI_FOLDER}\`: AI가 쓴 글이 저장되는 곳
+- 구글 드라이브 \`내 드라이브/${APP_FOLDER}/${project.name}/${SOURCE_FOLDER}\`: 원본 자료(원문 PDF)
+- 구글 드라이브 \`내 드라이브/${APP_FOLDER}/${project.name}/${AI_FOLDER}\`: AI가 만든 글·출력물
 
 ## 할 일
 - [ ] 연구 주제 정리
@@ -88,29 +92,36 @@ export async function createObsidianFolder(
   }
 }
 
-/** 드라이브 "AI 작성글" 폴더 안의 hwpx 파일 수. 폴더를 못 읽으면 null. */
+/** 드라이브 "AI 결과물"(예전 "AI 작성글") 폴더 안의 hwpx 파일 수. 둘 다 못 읽으면 null. */
 export async function countAiDocs(project: Project): Promise<number | null> {
   if (!project.drive.ok || !project.drive.path) return null;
-  try {
-    const files = await fs.readdir(path.join(project.drive.path, AI_FOLDER));
-    return files.filter((f) => f.toLowerCase().endsWith(".hwpx")).length;
-  } catch {
-    return null;
+  let n: number | null = null;
+  for (const dir of [AI_FOLDER, OLD_AI_FOLDER]) {
+    try {
+      const files = await fs.readdir(path.join(project.drive.path, dir));
+      n = (n ?? 0) + files.filter((f) => f.toLowerCase().endsWith(".hwpx")).length;
+    } catch {
+      // 폴더 없음
+    }
   }
+  return n;
 }
 
 /**
- * 프로젝트 폴더 안에 "AI 작성글" 폴더를 만들고, 정말 생겼는지 확인한다.
+ * 프로젝트 폴더 안에 "자료(원본)"·"AI 결과물" 폴더를 만들고, 정말 생겼는지 확인한다.
  * 구글 드라이브는 동기화 중에 방금 만든 폴더가 바로 안 보일 수 있어 몇 번 다시 시도한다.
  */
 async function ensureAiFolder(dir: string) {
-  const aiDir = path.join(dir, AI_FOLDER);
-  for (let i = 0; i < 5; i++) {
-    await fs.mkdir(aiDir, { recursive: true });
-    if (await isDirectory(aiDir)) return;
-    await new Promise((r) => setTimeout(r, 400));
+  for (const name of [SOURCE_FOLDER, AI_FOLDER]) {
+    const sub = path.join(dir, name);
+    let ok = false;
+    for (let i = 0; i < 5 && !ok; i++) {
+      await fs.mkdir(sub, { recursive: true });
+      ok = await isDirectory(sub);
+      if (!ok) await new Promise((r) => setTimeout(r, 400));
+    }
+    if (!ok) throw new Error(`'${name}' 폴더를 만들지 못했어요. 구글 드라이브 앱이 켜져 있는지 확인하고 다시 시도해 주세요.`);
   }
-  throw new Error(`'${AI_FOLDER}' 폴더를 만들지 못했어요. 구글 드라이브 앱이 켜져 있는지 확인하고 다시 시도해 주세요.`);
 }
 
 export async function createDriveFolder(

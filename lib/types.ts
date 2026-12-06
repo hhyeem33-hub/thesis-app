@@ -28,7 +28,7 @@ export type Settings = {
 
 /** 화면에 보여줄 때 붙이는 값 (저장하지 않음) */
 export type ProjectRow = Project & {
-  /** AI 작성글 폴더의 hwpx 개수. 폴더를 못 읽으면 null */
+  /** AI 결과물 폴더의 hwpx 개수. 폴더를 못 읽으면 null */
   aiDocCount: number | null;
 };
 

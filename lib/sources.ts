@@ -83,7 +83,7 @@ export async function saveResearch(research: Research) {
   await writeJson(RESEARCH_FILE, research);
 }
 
-/** AI 생성물 수: 온라인은 AI 초안 기록, 내 컴퓨터는 드라이브 'AI 작성글' 폴더의 hwpx 수 */
+/** AI 생성물 수: 온라인은 AI 초안 기록, 내 컴퓨터는 드라이브 'AI 결과물' 폴더의 hwpx 수 */
 export async function countAiOutputs(): Promise<number> {
   if (ONLINE) return dbCountDrafts();
   const counts = await Promise.all((await getProjects()).map(countAiDocs));

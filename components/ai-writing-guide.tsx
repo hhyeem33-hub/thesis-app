@@ -28,7 +28,7 @@ export function AiWritingGuide({ projectName }: { projectName: string }) {
         </CardTitle>
         <CardDescription>
           AI가 외대 학위논문 양식으로 초안을 써서 한글(hwpx) 파일로 드라이브의
-          &lsquo;AI 작성글&rsquo; 폴더에 저장해요.
+          &lsquo;AI 결과물&rsquo; 폴더에 저장해요.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -40,7 +40,7 @@ export function AiWritingGuide({ projectName }: { projectName: string }) {
             <b>2.</b> 아래 명령을 복사해서 붙여넣어요. 따옴표 안의 주제는 바꿔도 돼요.
           </li>
           <li>
-            <b>3.</b> 몇 분 뒤 이 화면을 새로고침하면 표의 &lsquo;AI 작성글&rsquo; 숫자가
+            <b>3.</b> 몇 분 뒤 이 화면을 새로고침하면 표의 &lsquo;AI 결과물&rsquo; 숫자가
             늘어나요. 숫자를 누르면 폴더가 열려요.
           </li>
         </ol>

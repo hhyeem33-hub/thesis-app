@@ -201,7 +201,7 @@ export function AiDraftDialog({
                 ) : (
                   <>
                     Claude가 한국외대 학위논문 양식에 맞춰 초안을 써요. 내 컴퓨터에서는 드라이브의
-                    &lsquo;AI 작성글&rsquo; 폴더에 hwpx로 저장돼요. 1분쯤 걸려요.
+                    &lsquo;AI 결과물&rsquo; 폴더에 hwpx로 저장돼요. 1분쯤 걸려요.
                   </>
                 )}
               </DialogDescription>

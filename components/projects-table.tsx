@@ -53,7 +53,7 @@ export function ProjectsTable({ projects, online = false }: { projects: ProjectR
             <TableHead>생성일</TableHead>
             <TableHead>옵시디언 폴더</TableHead>
             <TableHead>드라이브 폴더</TableHead>
-            <TableHead>AI 작성글</TableHead>
+            <TableHead>AI 결과물</TableHead>
             <TableHead className="pr-4">바로가기</TableHead>
           </TableRow>
         </TableHeader>
@@ -176,7 +176,7 @@ function AiDocsCell({ project }: { project: ProjectRow }) {
       </Hint>
     );
   return (
-    <Hint label="탐색기에서 AI 작성글 폴더 열기">
+    <Hint label="탐색기에서 AI 결과물 폴더 열기">
       <Button size="xs" variant="secondary" onClick={() => openWithToast(project.id, "ai")}>
         <FileText />
         {project.aiDocCount}개

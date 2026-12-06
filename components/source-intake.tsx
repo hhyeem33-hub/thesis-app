@@ -15,11 +15,12 @@ import {
   NotebookText,
   PenLine,
   ScanSearch,
-  Sparkles,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { browseDriveFolder, importDriveFiles, importLink, importObsidian, previewObsidian } from "@/app/intake-actions";
+import { saveTranscript } from "@/app/source-actions";
+import { Textarea } from "@/components/ui/textarea";
 import { AutoClassifyProgress, useAutoClassify } from "@/components/auto-classify";
 import { DrivePicker, readDriveReturn } from "@/components/drive-picker";
 import { KciSearch } from "@/components/kci-search";
@@ -30,55 +31,8 @@ import { Input } from "@/components/ui/input";
 import type { GoogleConfig } from "@/lib/google";
 import { cn } from "@/lib/utils";
 
-type Tab = "kci" | "obsidian" | "drive" | "link" | "list";
-const TABS: Tab[] = ["kci", "obsidian", "drive", "link", "list"];
-const selectClass =
-  "h-8 min-w-56 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
-
-/** 자료가 들어와서 연구 방향이 정해지기까지 (이 화면은 1단계) */
-function FlowRibbon() {
-  const steps = [
-    { n: 1, title: "자료 모으기", note: "KCI · 옵시디언 · 드라이브 · 링크 · 목록", href: null },
-    { n: 2, title: "판단하기", note: "AI 관련도 → 채택·보류·제외", href: "/sources" },
-    { n: 3, title: "토픽·방향", note: "토픽 묶기 → 연구 설정·글쓰기", href: "/research" },
-  ];
-  return (
-    <section aria-label="진행 순서" className="rounded-xl border bg-card px-4 py-3">
-      <ol className="relative grid gap-3 sm:grid-cols-3 sm:gap-0">
-        {/* 세 단계를 잇는 금색 선 */}
-        <span aria-hidden className="absolute top-3.5 right-[16%] left-[16%] hidden h-px bg-gold/60 sm:block" />
-        {steps.map((s) => {
-          const current = s.n === 1;
-          const body = (
-            <>
-              <span
-                className={cn(
-                  "relative z-10 flex size-7 items-center justify-center rounded-full border font-heading text-sm font-bold",
-                  current ? "border-primary bg-primary text-primary-foreground" : "border-gold/70 bg-card text-primary"
-                )}
-              >
-                {s.n}
-              </span>
-              <span className={cn("text-sm font-semibold", current && "text-primary")}>{s.title}</span>
-              <span className="text-xs text-muted-foreground">{s.note}</span>
-            </>
-          );
-          return (
-            <li key={s.n} className="flex flex-col items-start gap-1 sm:items-center sm:text-center">
-              {s.href ? (
-                <Link href={s.href} className="flex flex-col items-start gap-1 rounded-md hover:opacity-80 sm:items-center">
-                  {body}
-                </Link>
-              ) : (
-                body
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
+type Tab = "kci" | "drive" | "obsidian" | "link" | "list" | "pdf";
+const TABS: Tab[] = ["kci", "drive", "obsidian", "link", "list", "pdf"];
 
 export function SourceIntake({
   projects,
@@ -87,7 +41,10 @@ export function SourceIntake({
   kci,
   google,
   driveFolder,
+  currentProjectId,
 }: {
+  /** 사이드바에서 고른 프로젝트 (자료를 이 프로젝트에 넣음) */
+  currentProjectId: string;
   projects: { id: string; name: string }[];
   hasKey: boolean;
   online: boolean;
@@ -98,7 +55,7 @@ export function SourceIntake({
 }) {
   const asked = useSearchParams().get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(asked && TABS.includes(asked) ? asked : "kci");
-  const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
+  const [projectId, setProjectId] = useState(currentProjectId || projects[0]?.id || "");
   // 구글 로그인에서 돌아왔으면(#access_token=…) Google Drive 탭을 열고 떠나기 전 고른 프로젝트로 되돌린다
   // (주소의 # 부분은 브라우저에만 있어서 화면이 뜬 다음에 읽는다)
   useEffect(() => {
@@ -119,34 +76,24 @@ export function SourceIntake({
   };
 
   const methods: { id: Tab; label: string; hint: string; icon: React.ReactNode; off?: string }[] = [
-    { id: "kci", label: "KCI 검색", hint: "국내 학술지 논문", icon: <ScanSearch /> },
-    { id: "obsidian", label: "Obsidian 가져오기", hint: "보관함 스크랩 노트", icon: <NotebookText />, off: online ? "내 컴퓨터" : undefined },
-    { id: "drive", label: "Google Drive", hint: "PDF · Word · HWP", icon: <Cloud /> },
-    { id: "link", label: "링크 (유튜브)", hint: "영상 자막 · 웹 본문", icon: <Link2 /> },
-    { id: "list", label: "목록 가져오기", hint: "RISS · KCI 엑셀 · CSV", icon: <FileSpreadsheet /> },
+    { id: "kci", label: "KCI", hint: "국내 학술지 논문", icon: <ScanSearch /> },
+    { id: "drive", label: "구글 드라이브", hint: "폴더 · 공유 링크 · 원문 PDF", icon: <Cloud /> },
+    { id: "obsidian", label: "옵시디언", hint: "스크랩 노트", icon: <NotebookText />, off: online ? "내 컴퓨터" : undefined },
+    { id: "link", label: "링크", hint: "유튜브 · 기사 · 스크립트", icon: <Link2 /> },
+    { id: "list", label: "엑셀", hint: "RISS · KCI 목록 · CSV", icon: <FileSpreadsheet /> },
+    { id: "pdf", label: "PDF 올리기", hint: "PDF · Word · HWP", icon: <FileUp /> },
   ];
 
   return (
     <div className="flex flex-col gap-4">
-      <FlowRibbon />
-      <p className="inline-flex items-start gap-2 text-sm text-muted-foreground">
-        <Sparkles className="mt-0.5 size-4 shrink-0 text-gold" />
-        <span>
-          받는 즉시 AI가{" "}
-          <Link href="/research" className="underline underline-offset-2">
-            연구 설정
-          </Link>{" "}
-          기준으로 관련도를 매깁니다.
-          {!hasKey && (
-            <>
-              {" "}지금은 AI 키가 없어서 판단하지 않아요 —{" "}
-              <Link href="/settings" className="font-medium text-foreground underline">
-                API 키 넣기
-              </Link>
-            </>
-          )}
-        </span>
-      </p>
+      {!hasKey && (
+        <p className="text-sm text-muted-foreground">
+          AI 키가 없어 자동 판단은 꺼져 있어요 ·{" "}
+          <Link href="/settings" className="underline">
+            키 넣기
+          </Link>
+        </p>
+      )}
 
       <div className="grid gap-4 md:grid-cols-[13rem_minmax(0,1fr)]">
         {/* 가져오는 방법: 세로 목록 (좁은 화면에서는 옆으로 밀어 보기) */}
@@ -181,19 +128,6 @@ export function SourceIntake({
         </nav>
 
         <div className="flex min-w-0 flex-col gap-3">
-          {tab !== "kci" && (
-            <label className="inline-flex flex-wrap items-center gap-2 text-sm">
-              연결할 프로젝트
-              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={selectClass}>
-                <option value="">연결 안 함</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <AutoClassifyProgress progress={progress} />
 
           {tab === "kci" && (
@@ -211,6 +145,13 @@ export function SourceIntake({
           )}
           {tab === "link" && <LinkTab projects={projects} projectId={projectId} hasKey={hasKey} onAdded={afterAdd} />}
           {tab === "list" && <ListTab projectId={projectId} onAdded={afterAdd} />}
+          {tab === "pdf" && (
+            <Card>
+              <CardContent>
+                <FileTab projectId={projectId} onAdded={afterAdd} />
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>
@@ -238,8 +179,11 @@ function DriveTab({
       <CardHeader>
         <CardTitle>Google Drive에서 가져오기</CardTitle>
         <CardDescription>
-          PDF · Word(.docx) · 한글(.hwp · .hwpx) 파일의 글자를 꺼내 자료로 저장해요. 스캔한 이미지 PDF는 글자가 없어서 읽을
-          수 없어요.
+          파일의 글자를 꺼내 자료로 저장해요. 이미 있는 자료에 원문 PDF 만 짝지으려면{" "}
+          <Link href="/originals" className="font-medium text-foreground underline">
+            원문 PDF 연결
+          </Link>
+          (구글 로그인 또는 폴더 공유 링크).
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
@@ -259,12 +203,6 @@ function DriveTab({
             에서 내 드라이브 경로를 확인해 주세요.
           </p>
         )}
-        <details className="rounded-lg border border-dashed px-3 py-2 text-sm">
-          <summary className="cursor-pointer text-muted-foreground">드라이브에 없는 파일은 내 컴퓨터에서 바로 올리기</summary>
-          <div className="mt-3">
-            <FileTab projectId={projectId} onAdded={onAdded} />
-          </div>
-        </details>
       </CardContent>
     </Card>
   );
@@ -402,6 +340,7 @@ function LinkTab({
 }) {
   const [url, setUrl] = useState("");
   const [manual, setManual] = useState(false);
+  const [script, setScript] = useState("");
   const [last, setLast] = useState<{ title: string; note?: string; saved: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
   const isYoutube = /youtu\.?be/.test(url);
@@ -416,6 +355,12 @@ function LinkTab({
         return;
       }
       setLast({ title: r.title, note: r.note, saved: r.added.length > 0 });
+      // 붙여 넣은 스크립트(자막)가 있으면 자료 본문에 더함
+      if (r.added.length && script.trim()) {
+        const t = await saveTranscript(r.added[0], script);
+        if (t.ok) setScript("");
+        else toast.error("스크립트를 넣지 못했어요", { description: t.error });
+      }
       if (r.added.length) {
         toast.success("링크 자료를 저장했어요", { description: `${r.title} — ${r.note ?? ""}` });
         onAdded(r.added);
@@ -429,7 +374,7 @@ function LinkTab({
       <CardHeader>
         <CardTitle>링크로 가져오기</CardTitle>
         <CardDescription>
-          유튜브 주소면 제목 · 채널 · 게시일 · 자막(한국어 우선)을, 일반 웹 주소면 제목 · 본문을 가져와요.
+          유튜브는 제목·채널·자막, 기사는 제목·본문을 가져와요. 자막이 없으면 스크립트를 붙여 넣어요.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -446,6 +391,14 @@ function LinkTab({
             {pending ? (isYoutube ? "자막 가져오는 중…" : "본문 가져오는 중…") : "가져오기"}
           </Button>
         </form>
+        <Textarea
+          value={script}
+          onChange={(e) => setScript(e.target.value)}
+          rows={3}
+          placeholder="스크립트·자막 붙여 넣기 (선택 — 시간 표시는 자동으로 지워요)"
+          aria-label="스크립트 붙여 넣기"
+          disabled={pending}
+        />
         {last && (
           <p className="text-sm">
             <b>{last.title}</b> — {last.saved ? "저장했어요." : "이미 있는 자료라 건너뛰었어요."}{" "}

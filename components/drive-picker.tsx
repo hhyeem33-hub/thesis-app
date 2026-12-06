@@ -196,7 +196,7 @@ class ScopeError extends Error {}
 const APP_LIST = /^00_목록/;
 const CARD = /^.+_(\d{4}|연도미상)_.+\.(pdf|docx)$/i;
 const ORIGINAL = /^(\d{4}|연도미상)_.+\.pdf$|_원문\.pdf$/i;
-const SKIP_FOLDER = /^(_정리 전 보관|07_원고|08_출력물|AI 작성글|AI 논문)$/;
+const SKIP_FOLDER = /^(_정리 전 보관|07_원고|08_출력물|AI 작성글|AI 결과물|AI 논문)$/;
 
 /** 폴더 안을 하위 폴더까지 훑어서 가져올 수 있는 파일 목록 (분류 = 메인 폴더 아래 경로) */
 async function listFolder(rootId: string, token: string): Promise<{ files: FolderFile[]; skippedCards: number }> {

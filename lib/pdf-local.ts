@@ -8,7 +8,8 @@ import { getSettings } from "./store";
 // 드라이브 파일은 지우지 않는다. 옮길 때 같은 이름이 있으면 _2 를 붙인다.
 
 const WORKROOM = "논문작업실";
-const TYPE_FOLDERS = /^(0[1-6])_/;
+/** 원본 자료 폴더: 유형별 01~06 (예전 구조) · 자료(원본) (새 구조) */
+const TYPE_FOLDERS = /^(0[1-6]_|자료\(원본\)$)/;
 
 export async function workroomDir() {
   const { driveRootPath } = await getSettings();
@@ -84,53 +85,6 @@ export async function scanProjectPdfs(projectName: string): Promise<PdfCandidate
   };
   for (const e of await fs.readdir(/*turbopackIgnore: true*/ base, { withFileTypes: true })) if (e.isDirectory() && TYPE_FOLDERS.test(e.name)) await walk(path.join(base, e.name));
   return out;
-}
-
-const downloadsDir = () => path.join(os.homedir(), "Downloads");
-
-/** 다운로드 폴더(맨 위)의 PDF — 첫 2쪽 글자도 읽어서 제목으로 짝지을 수 있게 (최대 60개) */
-export async function scanDownloads(): Promise<(PdfCandidate & { file: string; size: number })[]> {
-  const dir = downloadsDir();
-  if (!existsSync(/*turbopackIgnore: true*/ dir)) throw new Error("다운로드 폴더를 찾지 못했어요.");
-  const files = (await fs.readdir(/*turbopackIgnore: true*/ dir, { withFileTypes: true })).filter((e) => e.isFile() && /\.pdf$/i.test(e.name)).slice(0, 60);
-  const { extractText, getDocumentProxy } = await import("unpdf");
-  const out: (PdfCandidate & { file: string; size: number })[] = [];
-  for (const e of files) {
-    const full = path.join(dir, e.name);
-    const stat = await fs.stat(/*turbopackIgnore: true*/ full);
-    let text = "";
-    try {
-      const pdf = await getDocumentProxy(new Uint8Array(await fs.readFile(/*turbopackIgnore: true*/ full)));
-      const { text: pages } = await extractText(pdf, { mergePages: false });
-      text = (Array.isArray(pages) ? pages.slice(0, 2).join("\n") : String(pages)).slice(0, 6000);
-    } catch {
-      // 글자 없는(스캔) PDF 는 이름으로만
-    }
-    out.push({ name: e.name, file: e.name, size: stat.size, text });
-  }
-  return out;
-}
-
-/** 다운로드 폴더의 PDF 를 드라이브 유형별 폴더로 옮기고 이름을 규칙대로 (같은 이름 있으면 _2). 지우지 않음 */
-export async function moveDownloadInto(file: string, projectName: string, folder: string, fileName: string) {
-  if (file !== path.basename(file) || !/\.pdf$/i.test(file)) throw new Error("고를 수 없는 파일이에요.");
-  const from = path.join(downloadsDir(), file);
-  if (!existsSync(/*turbopackIgnore: true*/ from)) throw new Error(`다운로드 폴더에 ‘${file}’ 이 없어요.`);
-  const root = await workroomDir();
-  const dir = path.join(root, projectName, ...folder.split("/"));
-  if (!inside(root, dir)) throw new Error("논문작업실 밖으로는 옮길 수 없어요.");
-  await fs.mkdir(/*turbopackIgnore: true*/ dir, { recursive: true });
-  const stem = fileName.replace(/\.pdf$/i, "");
-  let name = `${stem}.pdf`;
-  for (let n = 2; existsSync(/*turbopackIgnore: true*/ path.join(dir, name)); n++) name = `${stem}_${n}.pdf`;
-  // 다른 드라이브(C: → G:)로는 rename 이 안 될 수 있어서 복사 후 원본 이동 확인
-  try {
-    await fs.rename(/*turbopackIgnore: true*/ from, path.join(dir, name));
-  } catch {
-    await fs.copyFile(/*turbopackIgnore: true*/ from, path.join(dir, name), 1 /* COPYFILE_EXCL */);
-    await fs.unlink(/*turbopackIgnore: true*/ from);
-  }
-  return { name, path: path.relative(root, path.join(dir, name)).split(path.sep).join("/") };
 }
 
 /** 원문 PDF 파일 (내 컴퓨터에서 앱 안 보기용) — 논문작업실 안의 .pdf 만 */

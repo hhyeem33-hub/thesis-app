@@ -9,6 +9,7 @@ import path from "path";
 import { revalidatePath } from "next/cache";
 import {
   AI_FOLDER,
+  OLD_AI_FOLDER,
   createDriveFolder,
   createObsidianFolder,
   projectFolderExists,
@@ -142,10 +143,12 @@ export async function openFolder(
   if (blocked) return blocked;
   if (ON_VERCEL) return { ok: false, error: "폴더는 내 컴퓨터에서만 열 수 있어요." };
   const project = (await getProjects()).find((p) => p.id === id);
-  const folder =
-    target === "ai"
-      ? project?.drive.path && path.join(project.drive.path, AI_FOLDER)
-      : project?.[target].path;
+  let folder = target === "ai" ? project?.drive.path && path.join(project.drive.path, AI_FOLDER) : project?.[target].path;
+  // 예전 프로젝트는 ‘AI 결과물’ 대신 ‘AI 작성글’ 폴더만 있을 수 있음
+  if (target === "ai" && folder && !(await isDirectory(folder)) && project?.drive.path) {
+    const old = path.join(project.drive.path, OLD_AI_FOLDER);
+    if (await isDirectory(old)) folder = old;
+  }
   if (!folder || !(await isDirectory(folder)))
     return { ok: false, error: "폴더를 찾을 수 없어요." };
   // explorer.exe 는 성공해도 종료 코드 1을 돌려줄 때가 있어 오류는 무시한다
@@ -228,7 +231,7 @@ function pythonPath() {
   return local && existsSync(local) ? local : "python";
 }
 
-/** hufs-thesis-hwpx 스킬 스크립트로 드라이브 'AI 작성글' 폴더에 hwpx를 저장한다 */
+/** hufs-thesis-hwpx 스킬 스크립트로 드라이브 'AI 결과물' 폴더에 hwpx를 저장한다 */
 async function saveDraftHwpx(projectName: string, manuscript: Manuscript): Promise<string> {
   const tmp = path.join(os.tmpdir(), `thesis-draft-${randomUUID()}.json`);
   await fs.writeFile(tmp, JSON.stringify(manuscript), "utf8");

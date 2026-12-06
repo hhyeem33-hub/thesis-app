@@ -44,7 +44,7 @@ const ARCHIVE = path.join(WORKROOM, "_정리 전 보관");
 const OLD_FOLDERS = ["01_선행연구_한국(KCI)", "02_선행연구_중국(CNKI)", "03_시장보고서·기사", "04_유튜브·영상자료", "05_원고", "06_출력물(HWPX·PDF)"];
 const OLD_PROJECTS = ["시연 프로젝트", "연습 프로젝트 쓰기", "테스트 프로젝트"];
 const DOC_FOLDER = "07_원고";
-const OUT_FOLDER = "08_출력물";
+const OUT_FOLDER = "AI 결과물"; // 앱이 만든 목록·실패 목록 (예전 08_출력물)
 
 // 사람이 보고 정한 것 (자동 짐작을 덮어씀): null = 99_분류확인필요
 const OVERRIDE = {

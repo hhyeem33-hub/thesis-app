@@ -5,7 +5,7 @@
 내용만 바꿔 끼운다. 원고 형식은 SKILL.md 와 references/sample-manuscript.json 참고.
 
 사용법:
-  python make_hwpx.py 원고.json --project "프로젝트 이름"   # 드라이브 AI 작성글 폴더에 저장
+  python make_hwpx.py 원고.json --project "프로젝트 이름"   # 드라이브 AI 결과물 폴더에 저장
   python make_hwpx.py 원고.json --out 결과.hwpx               # 지정한 경로에 저장 (테스트용)
 """
 
@@ -27,7 +27,7 @@ SKILL_DIR = Path(__file__).resolve().parents[1]
 TEMPLATE = SKILL_DIR / "assets" / "template.hwpx"
 REPO_ROOT = SKILL_DIR.parents[2]
 APP_FOLDER = "논문작업실"
-AI_FOLDER = "AI 작성글"
+AI_FOLDER = "AI 결과물"  # 2026-12-06: 프로젝트 폴더 = 자료(원본) + AI 결과물 (예전 'AI 작성글'은 그대로 둠)
 
 HP = "http://www.hancom.co.kr/hwpml/2011/paragraph"
 OPF = "http://www.idpf.org/2007/opf/"
@@ -445,7 +445,7 @@ def main() -> None:
     ap.add_argument("manuscript", nargs="?", help="원고 JSON 파일")
     ap.add_argument("--template", help="양식 hwpx (없으면 assets/template.hwpx = 외대 양식)")
     group = ap.add_mutually_exclusive_group(required=True)
-    group.add_argument("--project", help="앱의 프로젝트 이름 (드라이브 AI 작성글 폴더에 저장)")
+    group.add_argument("--project", help="앱의 프로젝트 이름 (드라이브 AI 결과물 폴더에 저장)")
     group.add_argument("--out", help="저장할 hwpx 경로")
     group.add_argument("--check-template", action="store_true", help="양식만 검사하고 끝냄")
     ap.add_argument("--line-spacing", type=int, help="본문 줄 간격 %% (예: 160 = 학술지 양식). 없으면 양식 그대로(외대 180%%)")

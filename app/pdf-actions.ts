@@ -5,8 +5,8 @@ import { guestBlock } from "@/lib/auth";
 import { footnoteNumbers } from "@/lib/bib";
 import { getDoc } from "@/lib/documents";
 import { ONLINE } from "@/lib/online";
-import { matchPdfs, pdfFileName, pdfFolder, type PdfCandidate, type PdfLink } from "@/lib/pdf-link";
-import { moveDownloadInto, scanDownloads, scanProjectPdfs } from "@/lib/pdf-local";
+import { matchPdfs, type PdfCandidate, type PdfLink } from "@/lib/pdf-link";
+import { scanProjectPdfs } from "@/lib/pdf-local";
 import { getSource, getSources, saveSource } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 import type { Source } from "@/lib/types";
@@ -119,58 +119,6 @@ export async function setPdfLinkAction(sourceId: string, c: CandBrief | null): P
   }
 }
 
-export type DownloadProposal = { file: string; size: number; source: SourceBrief | null; options: SourceBrief[]; target?: { folder: string; name: string } };
-
-/** 다운로드 폴더의 PDF 를 읽어 자료와 짝 제안 (아직 옮기지 않음) — 내 컴퓨터 전용 */
-export async function scanDownloadsAction(): Promise<Result<{ proposals: DownloadProposal[] }>> {
-  const blocked = await guestBlock();
-  if (blocked) return blocked;
-  if (ONLINE) return { ok: false, error: "다운로드 폴더는 내 컴퓨터에서만 읽을 수 있어요." };
-  try {
-    const files = await scanDownloads();
-    const sources = (await getSources()).filter((s) => active(s) && !s.bib?.pdf);
-    const r = matchPdfs(sources, files);
-    const target = (s: Source) => ({ folder: pdfFolder(s), name: pdfFileName(s) });
-    const proposals: DownloadProposal[] = files.map((f) => {
-      const sure = r.sure.find((x) => x.cand === f);
-      if (sure) return { file: f.file, size: f.size, source: brief(sure.source), options: [], target: target(sure.source) };
-      const opts = r.unsure.filter((u) => u.options.some((o) => o.cand === f)).map((u) => brief(u.source));
-      return { file: f.file, size: f.size, source: null, options: opts };
-    });
-    return { ok: true, proposals };
-  } catch (e) {
-    return { ok: false, error: message(e) };
-  }
-}
-
-/** 고른 짝대로 다운로드 폴더 → 드라이브 유형별 폴더로 옮기고 이름 바꿔 연결 — 내 컴퓨터 전용 */
-export async function importDownloadsAction(projectId: string, pairs: { file: string; sourceId: string }[]): Promise<Result<{ done: { file: string; name: string }[]; failed: { file: string; error: string }[] }>> {
-  const blocked = await guestBlock();
-  if (blocked) return blocked;
-  if (ONLINE) return { ok: false, error: "내 컴퓨터에서만 돼요." };
-  const done: { file: string; name: string }[] = [];
-  const failed: { file: string; error: string }[] = [];
-  try {
-    const p = await project(projectId);
-    for (const { file, sourceId } of pairs.slice(0, 60)) {
-      try {
-        const s = await getSource(sourceId);
-        if (!s) throw new Error("자료를 찾을 수 없어요.");
-        const moved = await moveDownloadInto(file, p.name, pdfFolder(s), pdfFileName(s));
-        await link(sourceId, { name: moved.name, path: moved.path, linkedAt: new Date().toISOString(), how: "download" });
-        done.push({ file, name: moved.name });
-      } catch (e) {
-        failed.push({ file, error: message(e) });
-      }
-    }
-    revalidatePath("/originals");
-    revalidatePath("/sources");
-    return { ok: true, done, failed };
-  } catch (e) {
-    return { ok: false, error: message(e) };
-  }
-}
-
 /** 이 프로젝트 원고에서 각주로 인용한 자료 (받을 목록 정렬용) */
 export async function citedSourceIds(projectId: string): Promise<string[]> {
   const doc = await getDoc(projectId);
@@ -179,7 +127,7 @@ export async function citedSourceIds(projectId: string): Promise<string[]> {
   return [...new Set(doc.footnotes.filter((f) => f.sourceId && used.has(f.id)).map((f) => f.sourceId as string))];
 }
 
-/** 원문 받을 목록 엑셀을 드라이브 ‘08_출력물’ 에 저장 (내 컴퓨터 전용, 같은 이름 있으면 _2) */
+/** 원문 받을 목록 엑셀을 드라이브 ‘AI 결과물’ 에 저장 (내 컴퓨터 전용, 같은 이름 있으면 _2) */
 export async function saveDownloadListAction(projectId: string): Promise<Result<{ name: string }>> {
   const blocked = await guestBlock();
   if (blocked) return blocked;
@@ -190,7 +138,7 @@ export async function saveDownloadListAction(projectId: string): Promise<Result<
     const { workroomDir } = await import("@/lib/pdf-local");
     const { existsSync, promises: fs } = await import("fs");
     const path = await import("path");
-    const dir = path.join(await workroomDir(), p.name, "08_출력물");
+    const dir = path.join(await workroomDir(), p.name, "AI 결과물");
     await fs.mkdir(dir, { recursive: true });
     const stem = `원문_받을목록_${new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" })}`;
     let name = `${stem}.xlsx`;

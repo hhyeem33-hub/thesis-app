@@ -63,7 +63,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           <CardTitle>구글 드라이브</CardTitle>
           <CardDescription>
             구글 드라이브 데스크톱 앱의 &lsquo;내 드라이브&rsquo; 폴더예요. AI가 쓴 글은
-            프로젝트 폴더 안의 &lsquo;AI 작성글&rsquo; 폴더에 저장돼요.
+            프로젝트 폴더 안의 &lsquo;AI 결과물&rsquo; 폴더에 저장돼요.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
@@ -75,7 +75,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             onChange={(e) => setDriveRootPath(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            만들어지는 위치: {driveRootPath || "…"}\논문작업실\프로젝트 이름\AI 작성글
+            만들어지는 위치: {driveRootPath || "…"}\논문작업실\프로젝트 이름\AI 결과물
           </p>
         </CardContent>
       </Card>
