@@ -7,6 +7,10 @@ import { isGuest } from "@/lib/auth";
 import { ONLINE } from "@/lib/online";
 import { connection } from "next/server";
 import { SidebarAccount, SidebarAccountSkeleton } from "@/components/sidebar-account";
+import { SectionTabs } from "@/components/section-tabs";
+import { SidebarProjectPicker } from "@/components/sidebar-project-picker";
+import { pickProject } from "@/lib/current-project";
+import { getProjects } from "@/lib/store";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 
 /** 오른쪽 위: 둘러보기 중인 사람에게만 작은 구글 로그인 버튼 */
@@ -16,11 +20,29 @@ async function HeaderLogin() {
   return <GoogleLoginButton />;
 }
 
+/** 사이드바 위쪽 프로젝트 고르기 */
+async function ProjectPicker() {
+  await connection();
+  let projects: { id: string; name: string }[] = [];
+  try {
+    projects = (await getProjects()).map((p) => ({ id: p.id, name: p.name }));
+  } catch {
+    return null;
+  }
+  const current = await pickProject(projects);
+  return <SidebarProjectPicker projects={projects} current={current?.id ?? ""} />;
+}
+
 // 사이드바가 있는 앱 화면들. (로그인 전 둘러보기 화면 /welcome 은 이 밖에 있어서 사이드바 없이 보인다)
 export default function MainLayout({ children }: LayoutProps<"/">) {
   return (
     <SidebarProvider>
       <AppSidebar
+        picker={
+          <Suspense fallback={<div className="mx-2 h-14" />}>
+            <ProjectPicker />
+          </Suspense>
+        }
         footer={
           <Suspense fallback={<SidebarAccountSkeleton />}>
             <SidebarAccount />
@@ -42,7 +64,12 @@ export default function MainLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <main className="flex flex-1 flex-col p-6 md:p-10">
-          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">{children}</div>
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
+            <Suspense fallback={null}>
+              <SectionTabs />
+            </Suspense>
+            {children}
+          </div>
         </main>
       </SidebarInset>
     </SidebarProvider>

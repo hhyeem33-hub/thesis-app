@@ -1,10 +1,10 @@
 import { Suspense } from "react";
+import { pickProject } from "@/lib/current-project";
 import Link from "next/link";
 import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
-import { ProjectSwitcher } from "@/components/project-switcher";
 import { buttonVariants } from "@/components/ui/button";
 import { WriteEditor } from "@/components/write-editor";
 import { chapterOutline } from "@/lib/chapter-draft";
@@ -42,7 +42,7 @@ async function WriteContent({
   let data;
   try {
     const projects = await getProjects();
-    const project = projects.find((p) => p.id === wanted) ?? projects[0];
+    const project = await pickProject(projects, wanted);
     if (!project) {
       data = { empty: true } as const;
     } else {
@@ -75,10 +75,6 @@ async function WriteContent({
   const { projects, project, doc, sources, versions, drafts, templates, outline } = data;
   return (
     <div className="flex flex-col gap-4">
-      <ProjectSwitcher
-        projects={projects.map((p) => ({ id: p.id, name: p.name }))}
-        current={project.id}
-      />
       <WriteEditor
         key={project.id}
         initialDoc={doc ?? emptyDoc(project.id, "")}

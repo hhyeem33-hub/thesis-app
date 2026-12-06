@@ -1,10 +1,10 @@
 import { Suspense } from "react";
+import { pickProject } from "@/lib/current-project";
 import Link from "next/link";
 import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
-import { ProjectSwitcher } from "@/components/project-switcher";
 import { ReviewAnalysis } from "@/components/review-analysis";
 import { buttonVariants } from "@/components/ui/button";
 import { getReviews } from "@/lib/reviews";
@@ -32,7 +32,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ project?: str
   let data;
   try {
     const projects = await getProjects();
-    const project = projects.find((p) => p.id === wanted) ?? projects.find((p) => p.name === DEFAULT_PROJECT) ?? projects[0];
+    const project = await pickProject(projects, wanted);
     data = project ? { projects, project, reviews: await getReviews(project.id) } : null;
   } catch (e) {
     return <DataError error={e} />;
@@ -49,7 +49,6 @@ async function Content({ searchParams }: { searchParams: Promise<{ project?: str
     );
   return (
     <div className="flex flex-col gap-4">
-      <ProjectSwitcher projects={data.projects.map((p) => ({ id: p.id, name: p.name }))} current={data.project.id} basePath="/reviews" />
       <ReviewAnalysis key={data.project.id} projectId={data.project.id} initialReviews={data.reviews} />
     </div>
   );

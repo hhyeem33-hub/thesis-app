@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { pickProject } from "@/lib/current-project";
 import Link from "next/link";
 import { connection } from "next/server";
 import { citedSourceIds } from "@/app/pdf-actions";
@@ -6,7 +7,6 @@ import { DataError } from "@/components/data-error";
 import { OriginalsHub } from "@/components/originals-hub";
 import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
-import { ProjectSwitcher } from "@/components/project-switcher";
 import { buttonVariants } from "@/components/ui/button";
 import { googleConfig } from "@/lib/google";
 import { ONLINE } from "@/lib/online";
@@ -37,7 +37,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ project?: str
   let data;
   try {
     const projects = await getProjects();
-    const project = projects.find((p) => p.id === wanted) ?? projects.find((p) => p.name === DEFAULT_PROJECT) ?? projects[0];
+    const project = await pickProject(projects, wanted);
     if (project) {
       const [sources, cited] = await Promise.all([getSources(), citedSourceIds(project.id)]);
       data = { projects, project, sources, cited, rows: await downloadRows(cited) };
@@ -70,7 +70,6 @@ async function Content({ searchParams }: { searchParams: Promise<{ project?: str
     .map((s) => ({ id: s.id, title: s.title, who: s.bib?.authors ?? "", year: s.bib?.year ?? "", type: s.bib?.materialType || "유형 미정" }));
   return (
     <div className="flex flex-col gap-4">
-      <ProjectSwitcher projects={projects.map((p) => ({ id: p.id, name: p.name }))} current={project.id} basePath="/originals" />
       <OriginalsHub
         projectId={project.id}
         projectName={project.name}

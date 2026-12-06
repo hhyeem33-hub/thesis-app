@@ -1,10 +1,10 @@
 import { Suspense } from "react";
+import { pickProject } from "@/lib/current-project";
 import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
 import { SettingsSkeleton } from "@/components/page-skeletons";
 import { ProjectResearchForm } from "@/components/project-research-form";
-import { ProjectSwitcher } from "@/components/project-switcher";
 import { ResearchForm } from "@/components/research-form";
 import { getProjectResearch } from "@/lib/research";
 import { getResearch } from "@/lib/sources";
@@ -30,7 +30,7 @@ async function ResearchContent({ searchParams }: { searchParams: Promise<{ proje
   let data;
   try {
     const projects = await getProjects();
-    const project = projects.find((p) => p.id === wanted) ?? projects[0] ?? null;
+    const project = await pickProject(projects, wanted) ?? null;
     data = {
       projects,
       project,
@@ -45,11 +45,6 @@ async function ResearchContent({ searchParams }: { searchParams: Promise<{ proje
     <div className="flex flex-col gap-6">
       {project && research ? (
         <>
-          <ProjectSwitcher
-            projects={projects.map((p) => ({ id: p.id, name: p.name }))}
-            current={project.id}
-            basePath="/research"
-          />
           <ProjectResearchForm key={project.id} projectId={project.id} initial={research} />
         </>
       ) : (

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { pickProject } from "@/lib/current-project";
 import Link from "next/link";
 import { connection } from "next/server";
 import { BulkClassify } from "@/components/bulk-classify";
@@ -7,7 +8,6 @@ import { DataError } from "@/components/data-error";
 import { GradeBadge } from "@/components/grade-badge";
 import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
-import { ProjectSwitcher } from "@/components/project-switcher";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AI_MODEL, getAiKeyStatus } from "@/lib/ai";
 import { getProjectResearch } from "@/lib/research";
@@ -45,7 +45,7 @@ async function ClassifyContent({ searchParams }: { searchParams: Promise<{ proje
   let data;
   try {
     const [sources, key, projects] = await Promise.all([getSources(), getAiKeyStatus(), getProjects()]);
-    const project = projects.find((p) => p.id === wanted) ?? projects[0] ?? null;
+    const project = await pickProject(projects, wanted) ?? null;
     data = { sources, key, projects, project, research: project ? await getProjectResearch(project.id) : null };
   } catch (e) {
     return <DataError error={e} />;
@@ -60,10 +60,7 @@ async function ClassifyContent({ searchParams }: { searchParams: Promise<{ proje
 
   return (
     <div className="flex flex-col gap-6">
-      {project && (
-        <ProjectSwitcher projects={projects.map((p) => ({ id: p.id, name: p.name }))} current={project.id} basePath="/classify" />
-      )}
-
+      
       <Card>
         <CardHeader>
           <CardTitle>분류 기준 · {project?.name ?? "프로젝트 없음"}</CardTitle>
