@@ -11,6 +11,12 @@ import path from "node:path";
 
 const ROOT = process.cwd();
 const APPLY = process.argv.includes("--apply");
+// 예전 01_KCI~06 구조로 자료마다 .md 카드를 만드는 명령 — 교수님 피드백(2026-12-06)으로 쓰지 않음 (드라이브에는 원문 PDF 만)
+if (!process.argv.includes("--old-cards")) {
+  console.log("이 명령은 더 이상 쓰지 않아요: 드라이브 유형별 폴더에는 자료 카드 없이 실제 원문 PDF 만 둬요.");
+  console.log("원문은 앱의 ‘원문 PDF’ 화면에서 연결하고, 목록은 npm run drive:reorganize -- --apply --lists 로 맞춰요.");
+  process.exit(0);
+}
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;

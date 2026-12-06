@@ -625,9 +625,7 @@ if (LISTS) {
     originals.set(it, to);
     console.log(`원문 이름 맞춤: ${it.folder}/${n} → ${to}`);
   }
-  // 원문이 연결돼 카드를 보관함으로 옮긴 자료는 빼고
-  const missing = items.filter((it) => !linkedPdf(it) && !existsSync(path.join(base, it.folder, cardName(it))));
-  for (const it of missing) console.log(`  ! 폴더에 자료 카드가 없어요: ${it.folder}/${cardName(it)}`);
+  // 자료 카드는 2026-12-06 에 모두 휴지통으로 보냄 → 카드가 없다는 경고는 하지 않음 (목록의 ‘원문’ 칸이 있음/없음을 보여 줌)
   const stamp = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).replace(/:/g, "").replace(" ", "_").slice(0, 15);
   const old = path.join(ARCHIVE, "중복 폴더", `예전 00_목록 (${stamp})`);
   // 예전 목록은 보관 폴더에 ‘복사’해 두고 그 자리에 덮어쓴다.
@@ -711,8 +709,10 @@ if (LISTS) {
 
 // a) 폴더 만들기
 for (const f of ALL_FOLDERS) mkdirSync(path.join(base, f), { recursive: true });
-// b) 자료 .docx
-for (const it of items) writeNew(path.join(base, it.folder, it.fileName), await makeDocx(it));
+// b) 자료 카드(.docx) — 교수님 피드백(2026-12-06)으로 만들지 않음: 유형별 폴더에는 실제 원문 PDF 만.
+//    꼭 필요하면 --with-cards 로만 (앱 안의 서지·요약은 그대로 있음)
+if (process.argv.includes("--with-cards")) for (const it of items) writeNew(path.join(base, it.folder, it.fileName), await makeDocx(it));
+else console.log("자료 카드는 만들지 않아요 (원문 PDF 만 둠).");
 console.log(`\n자료 .docx: 새로 ${written}개 · 이미 있어 건너뜀 ${skipped}개`);
 // c) 파일 옮기기 (원본 PDF·영상 목록·원고·출력물)
 const movedInto = new Map(); // 폴더 → 옮겨 온 파일 이름들
@@ -734,9 +734,12 @@ for (const m of folderMoves) {
 await writeAllLists();
 
 async function writeAllLists() {
-const HEAD = ["번호", "저자", "연도", "제목", "출처(학술지·기관)", "내 결정", "원문 PDF", "파일 이름"];
-const W = [6, 22, 8, 60, 30, 9, 40, 50];
-const rowsOf = (list) => list.map((it, i) => [i + 1, it.who, it.year, it.title, it.from, it.decision, originalOf(it), cardName(it)]);
+// 원문: 있음/없음 (앱이 연결했거나 이 폴더에서 찾은 원문 PDF) · 원문 PDF: 그 파일 이름 (자료 카드는 더 이상 만들지 않음)
+const hasOriginal = (it) => (linkedPdf(it) ? "있음" : "없음");
+const pdfNameOf = (it) => originalOf(it) || (it.s.bib?.pdf?.name ?? "") || (it.s.bib?.originalPdf ?? "").split("/").pop() || "";
+const HEAD = ["번호", "저자", "연도", "제목", "출처(학술지·기관)", "내 결정", "원문", "원문 PDF"];
+const W = [6, 22, 8, 60, 30, 9, 8, 60];
+const rowsOf = (list) => list.map((it, i) => [i + 1, it.who, it.year, it.title, it.from, it.decision, hasOriginal(it), pdfNameOf(it)]);
 const sortKo = (a, b) => (a.who || "힣").localeCompare(b.who || "힣", "ko") || a.title.localeCompare(b.title, "ko");
 const listWritten = [];
 const writeList = async (folder, list, extraFiles = []) => {
@@ -771,8 +774,8 @@ for (const f of ALL_FOLDERS) {
 // 국내·중국을 나눈 상위 폴더(01, 02)에도 합친 목록
 for (const t of ["학위논문", "학술지논문"]) {
   const list = items.filter((x) => x.type === t).sort((a, b) => a.region.localeCompare(b.region, "ko") || sortKo(a, b));
-  const rows = list.map((it, i) => [i + 1, it.region, it.who, it.year, it.title, it.from, it.decision, originalOf(it), path.join(it.region, cardName(it))]);
-  writeNew(path.join(base, MATERIAL_FOLDER[t], "00_목록.xlsx"), await makeXlsx(t, ["번호", "구분", "저자", "연도", "제목", "출처(학술지·기관)", "내 결정", "원문 PDF", "파일"], rows, [6, 8, 22, 8, 60, 30, 9, 40, 55]));
+  const rows = list.map((it, i) => [i + 1, it.region, it.who, it.year, it.title, it.from, it.decision, hasOriginal(it), pdfNameOf(it) ? path.join(it.region, pdfNameOf(it)) : ""]);
+  writeNew(path.join(base, MATERIAL_FOLDER[t], "00_목록.xlsx"), await makeXlsx(t, ["번호", "구분", "저자", "연도", "제목", "출처(학술지·기관)", "내 결정", "원문", "원문 PDF"], rows, [6, 8, 22, 8, 60, 30, 9, 8, 60]));
   listWritten.push(MATERIAL_FOLDER[t]);
 }
 console.log(`00_목록.xlsx: ${listWritten.join(", ")}`);
