@@ -346,8 +346,10 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 [근거]
 - 문장마다 그 문장의 근거가 된 자료 번호(S1, S2 …)를 sources 에 적는다. 여러 자료면 모두 적는다.
 - 자료에 없는 수치·통계·연도·고유명사·연구 결과는 절대 지어내지 않는다.
-- 근거 자료가 없는 문장(장 도입·연결 문장 등)은 sources 를 비워 두고, 사실을 주장하는 문장이면 문장 끝에 "[확인 필요]"를 붙인다.
-- 자료 내용이 확실하지 않거나 앞부분만 있어서 판단이 어려운 곳도 "[확인 필요]"를 붙인다.
+- 근거는 [자료의 원문(본문)]과 [연구자의 분석 결과(요약·토픽·키워드·메모)]뿐이다. 그 밖의 지식은 쓰지 않는다.
+- 근거 자료가 없는 문장은 sources 를 비워 둔다 (앱이 그 문장 끝에 "[보완 필요]"를 붙인다). 근거 없는 문장은 최소로 쓴다.
+- 자료 내용이 확실하지 않거나 앞부분만 있어서 판단이 어려운 곳은 문장 끝에 "[보완 필요]"를 붙인다.
+- "~할 것이다", "~하고자 한다" 같은 계획형 문장은 쓰지 않는다 (서론의 연구 목적 한 문장만 예외).
 - 이 장과 관련된 채택 자료가 거의 없으면 억지로 쓰지 말고 enough=false 로 답하고 sections 는 빈 배열로 둔다.
 
 [문체·구성]
@@ -356,7 +358,7 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 - 절마다 문단 2~3개, 문단마다 3~5문장의 초안 분량.
 - 다른 장에서 다룰 내용은 짧게만 언급한다.`;
 
-export type ChapterSourceInput = { key: string; title: string; meta: string; summary: string; excerpt: string; topic: string };
+export type ChapterSourceInput = { key: string; title: string; meta: string; summary: string; excerpt: string; topic: string; analysis?: string };
 
 export async function writeChapter(input: {
   chapter: string;
@@ -370,7 +372,8 @@ export async function writeChapter(input: {
 서지: ${s.meta}
 배정된 목차: ${s.topic || "(없음)"}
 요약: ${s.summary || "(없음)"}
-본문 앞부분:
+연구자 분석: ${s.analysis || "(없음)"}
+원문 앞부분:
 ${s.excerpt || "(본문 없음)"}`
     )
     .join("\n\n---\n\n");
@@ -538,4 +541,124 @@ export async function classifyReview(input: { text: string; country: string; pla
   if (response.stop_reason === "refusal") throw new Error("AI가 이 후기는 분류하지 않겠다고 했어요.");
   if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요.");
   return response.parsed_output;
+}
+
+// ── AI 집필 ① 목차: 자료 분석을 근거로 비평 → 내 의견을 반영해 수정 ─────────────────────
+const OutlineAdviceSchema = z.object({
+  summary: z.string().describe("이 목차에 대한 총평 한두 문장"),
+  points: z
+    .array(
+      z.object({
+        issue: z.string().describe("문제점 (한 문장)"),
+        evidence: z.string().describe("근거: 연구 설정·자료 분석 결과에서 무엇을 보고 그렇게 판단했는지 (자료 번호 A1 등 포함)"),
+        fix: z.string().describe("어떻게 고칠지 (한 문장)"),
+      })
+    )
+    .describe("비평 3~7개. 수정 모드에서는 무엇을 바꿨는지"),
+  outline: z
+    .array(z.object({ level: z.number().int().min(1).max(2).describe("1 = 장, 2 = 절"), title: z.string().describe("번호 없는 제목") }))
+    .describe("고친 목차 (장 4~6개, 장마다 절 2~4개)"),
+});
+
+const OUTLINE_SYSTEM = `너는 한국외국어대학교 대학원생 논문의 목차를 함께 다듬는 지도 조교다.
+근거는 [연구 설정]과 [자료 분석 결과]뿐이다. 자료에 없는 연구 결과·수치를 지어내지 않는다.
+- 비평: 연구 질문과 장의 대응, 자료가 많은 주제인데 장이 없는 곳, 자료가 거의 없는데 장이 큰 곳, 순서·중복, 분량 목표에 맞는 장 수를 본다.
+- 수정: 연구자의 의견을 최우선으로 따르고, 따르기 어렵다면 points 에 이유를 적는다.
+- 제목에는 번호(Ⅰ, 1., 1.1)를 붙이지 않는다. 학술 논문 문체의 명사구로 쓴다.`;
+
+export async function outlineAdvice(input: {
+  mode: "critique" | "revise";
+  research: ResearchBasis;
+  outline: string;
+  analysis: string;
+  kind: string;
+  pages: number;
+  critique?: string;
+  comment?: string;
+}) {
+  const client = await getClient();
+  const ask =
+    input.mode === "critique"
+      ? "위 목차를 자료 분석 결과를 근거로 비평하고, 비평을 반영한 목차를 제안하라."
+      : `연구자의 의견을 반영해 목차를 고쳐라.\n\n[앞선 AI 비평]\n${input.critique || "(없음)"}\n\n[연구자 의견]\n${input.comment || "(없음)"}`;
+  const response = await client.messages.parse({
+    model: AI_MODEL,
+    max_tokens: 6000,
+    output_config: { effort: "medium", format: zodOutputFormat(OutlineAdviceSchema) },
+    system: OUTLINE_SYSTEM,
+    messages: [
+      {
+        role: "user",
+        content: `[연구 설정]\n${basisText(input.research)}\n\n[글 종류·분량] ${input.kind} · 목표 ${input.pages}쪽\n\n[지금 목차]\n${input.outline || "(아직 없음)"}\n\n[자료 분석 결과]\n${input.analysis.slice(0, 40_000)}\n\n${ask}`,
+      },
+    ],
+  });
+  if (response.stop_reason === "refusal") throw new Error("AI가 답하지 않겠다고 했어요.");
+  if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
+  return response.parsed_output;
+}
+
+// ── AI 집필 ④ 검토: 중복 · 계획형 문장 · 근거 없는 주장 ─────────────────────────────
+export const REVIEW_KINDS = ["중복", "계획형 문장", "근거 없는 주장"] as const;
+const ManuscriptReviewSchema = z.object({
+  issues: z
+    .array(
+      z.object({
+        kind: z.enum(REVIEW_KINDS),
+        quote: z.string().describe("문제 문장을 본문에서 한 글자도 바꾸지 않고 그대로 복사 (각주 표시 [^…] 는 빼고)"),
+        why: z.string().describe("왜 문제인지 한 문장"),
+        fix: z.string().describe("고치는 방법 한 문장"),
+      })
+    )
+    .describe("문제 문장 (최대 40개)"),
+});
+
+const REVIEW_SYSTEM_MS = `너는 학위논문 원고를 검토하는 교정 조교다. 아래 세 가지만 찾는다.
+- 중복: 다른 곳과 같은 내용을 거의 같은 말로 되풀이한 문장.
+- 계획형 문장: 결과·분석 장에서 "~할 것이다", "~하고자 한다", "~할 예정이다"처럼 하지 않은 일을 계획으로 쓴 문장 (서론의 연구 목적 문장은 빼라).
+- 근거 없는 주장: 각주(출처)가 없는데 사실·수치·일반화를 단정하는 문장.
+quote 는 반드시 본문에 있는 문장을 그대로 복사한다. 없는 문장을 만들지 않는다.`;
+
+export async function reviewManuscript(input: { body: string }) {
+  const client = await getClient();
+  const response = await client.messages.parse({
+    model: AI_MODEL,
+    max_tokens: 8000,
+    output_config: { effort: "low", format: zodOutputFormat(ManuscriptReviewSchema) },
+    system: REVIEW_SYSTEM_MS,
+    messages: [{ role: "user", content: `[원고] (각주가 있는 문장 끝에는 [각주] 표시)\n${input.body.slice(0, 80_000)}` }],
+  });
+  if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
+  return response.parsed_output.issues;
+}
+
+// ── AI 집필 ⑦ 교수님 피드백 → 고칠 목록 ─────────────────────────────────────────────
+const FeedbackPlanSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        text: z.string().describe("피드백 한 항목 (교수님 말을 그대로 또는 짧게)"),
+        where: z.string().describe("고칠 자리: 아래 목차의 장·절 제목 그대로, 전체에 해당하면 '전체'"),
+        action: z.string().describe("원고에서 구체적으로 무엇을 어떻게 고칠지 (한두 문장)"),
+      })
+    )
+    .describe("피드백을 고칠 일 단위로 나눈 목록"),
+});
+
+export async function planFeedback(input: { feedback: string; headings: string[]; body: string }) {
+  const client = await getClient();
+  const response = await client.messages.parse({
+    model: AI_MODEL,
+    max_tokens: 4000,
+    output_config: { effort: "low", format: zodOutputFormat(FeedbackPlanSchema) },
+    system: `너는 지도교수의 피드백을 원고 수정 할 일로 나누는 조교다. 피드백에 없는 요구를 더하지 않는다. 고칠 자리는 목차 제목 중에서 고른다.`,
+    messages: [
+      {
+        role: "user",
+        content: `[교수님 피드백]\n${input.feedback.slice(0, 8000)}\n\n[목차]\n${input.headings.join("\n") || "(없음)"}\n\n[원고 앞부분]\n${input.body.slice(0, 20_000)}`,
+      },
+    ],
+  });
+  if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
+  return response.parsed_output.items;
 }

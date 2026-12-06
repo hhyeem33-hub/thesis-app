@@ -1,10 +1,12 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, Printer } from "lucide-react";
+import { CheckCircle2, Printer } from "lucide-react";
+import { toast } from "sonner";
+import { markDocStage } from "@/app/write-actions";
 import { FinalExport } from "@/components/final-export";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { buildReferences } from "@/lib/bib";
 import { outline, tableCaption, type Block, type Parts } from "@/lib/export-doc";
 import type { Bib, Source, ThesisDoc } from "@/lib/types";
@@ -96,6 +98,10 @@ export function FinalPaper({
   const empty = !doc.title.trim() && !doc.body.trim();
   // 목차: 기본은 분량 설정이 학위논문일 때만 켬 (학술지 논문은 보통 목차가 없음)
   const [toc, setToc] = useState(() => tocDefault(doc));
+  // 양식 보기: 학술지 논문(목차 없음·줄 간격 160%) / 학위논문(목차·180%)
+  const [form, setForm] = useState<"journal" | "thesis">(() => (tocDefault(doc) ? "thesis" : "journal"));
+  const [finalAt, setFinalAt] = useState(doc.marks?.finalAt);
+  const [marking, startMark] = useTransition();
   // 목차 줄: 장 Ⅰ. (굵게) / 절 1.1 (한 칸) / 목 1.1.1 (두 칸) / 참고문헌
   const tocLines: { level: 0 | 1 | 2; label: string }[] = [];
   let chNo = 0;
@@ -124,34 +130,57 @@ export function FinalPaper({
           PDF로 저장(인쇄)
         </Button>
         <FinalExport doc={doc} projectId={projectId} references={refs.map((r) => r.text)} online={online} disabled={empty} toc={toc} />
-        <label className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm" title="학위논문은 목차를 넣고, 학술지 논문은 보통 빼요. 출력(PDF·워드·한글)에도 같이 적용돼요.">
+        <div className="inline-flex rounded-lg border p-0.5" role="group" aria-label="양식">
+          {(["journal", "thesis"] as const).map((f) => (
+            <Button
+              key={f}
+              size="sm"
+              variant={form === f ? "secondary" : "ghost"}
+              onClick={() => {
+                setForm(f);
+                setToc(f === "thesis");
+              }}
+            >
+              {f === "journal" ? "학술지 양식" : "학위논문 양식"}
+            </Button>
+          ))}
+        </div>
+        <label className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm">
           <input type="checkbox" checked={toc} onChange={(e) => setToc(e.target.checked)} />
-          목차 넣기
+          목차
         </label>
-        <Link href={`/write?project=${projectId}`} className={buttonVariants({ variant: "outline" })}>
-          <ArrowLeft />
-          글쓰기로 돌아가기
-        </Link>
+        <Button
+          variant={finalAt ? "secondary" : "outline"}
+          disabled={empty || marking}
+          onClick={() =>
+            startMark(async () => {
+              const r = await markDocStage(projectId, "final", !finalAt);
+              if (!r.ok) return void toast.error(r.error);
+              setFinalAt(r.marks?.finalAt);
+              if (r.marks?.finalAt) toast.success("최종 확인을 표시했어요");
+            })
+          }
+        >
+          <CheckCircle2 className={finalAt ? "text-success" : undefined} />
+          {finalAt ? "최종 확인 완료" : "최종 확인"}
+        </Button>
         <span className="text-xs text-muted-foreground">
-          글쓰기에 마지막으로 저장한(임시저장 포함) 원고를 그대로 보여 줘요{savedAt ? ` (${new Date(savedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" })} 저장)` : ""}.
-          인쇄 창에서 대상을 ‘PDF로 저장’으로 고르세요. 노란 곳 = 아직 덜 쓴 자리.
+          저장한 원고 기준{savedAt ? ` · ${new Date(savedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" })}` : ""} · 노란 곳 = 덜 쓴 자리
         </span>
       </div>
 
       {empty ? (
         <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
           아직 원고가 없어요.{" "}
-          <Link href={`/write?project=${projectId}`} className="underline">
-            글쓰기
-          </Link>
+          <Link href="/write" className="underline">장별 집필</Link>
           에서 제목과 본문을 쓰고 저장해 주세요.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl bg-muted/50 px-2 py-6 sm:px-6">
           <article
             id="final-paper"
-            className="mx-auto w-full max-w-[210mm] bg-white px-[9%] py-[11%] text-[10.5pt] leading-[1.85] text-[#111] shadow-lg ring-1 ring-black/10"
-            style={{ fontFamily: SERIF }}
+            className="mx-auto w-full max-w-[210mm] bg-white px-[9%] py-[11%] text-[10.5pt] text-[#111] shadow-lg ring-1 ring-black/10"
+            style={{ fontFamily: SERIF, lineHeight: form === "journal" ? 1.6 : 1.85 }}
           >
             {/* 머리: 학교명 · 제목 · 저자 */}
             <p className="text-center text-[10pt] tracking-[0.3em] text-black/70">한국외국어대학교</p>

@@ -8,8 +8,6 @@ import {
   BookMarked,
   Copy,
   Eye,
-  FileText,
-  FileDown,
   History,
   Library,
   Loader2,
@@ -23,7 +21,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { fetchVersion, markDocStage, restoreVersion, saveDocument, tempSaveDocument } from "@/app/write-actions";
-import { AbstractCard, FinalCheckBar, FinalManuscript, VolumeCard, WritingStages } from "@/components/writing-flow";
+import { AbstractCard } from "@/components/writing-flow";
+import { FeedbackPanel } from "@/components/feedback-panel";
+import { ReviewPanel } from "@/components/review-panel";
 import { ChapterDrafter } from "@/components/chapter-drafter";
 import { DocExport } from "@/components/doc-export";
 import type { TemplateInfo } from "@/components/hwpx-export";
@@ -52,13 +52,15 @@ import {
 } from "@/lib/bib";
 import type { AiDraftRecord, Bib, DocVersion, Footnote, Source, ThesisDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { checkPoints, tableCaption } from "@/lib/export-doc";
+import { tableCaption } from "@/lib/export-doc";
 import { missingBib } from "@/lib/writing";
 import { parseTable } from "@/lib/table";
 
 export type LibrarySource = Pick<Source, "id" | "title" | "origin" | "type"> & { bib?: Bib | null };
 type VersionInfo = Omit<DocVersion, "doc">;
-type Tab = "footnotes" | "references" | "history" | "drafts" | "export";
+type Tab = "footnotes" | "references" | "history" | "drafts";
+/** AI 집필 단계 (① 목차·⑤ 최종 원고는 다른 화면) */
+export type WriteStep = "abstract" | "chapters" | "review" | "export" | "feedback";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
@@ -205,6 +207,8 @@ export function WriteEditor({
   online,
   outline,
   adoptedCount,
+  step,
+  hasKey,
 }: {
   initialDoc: ThesisDoc;
   sources: LibrarySource[];
@@ -216,6 +220,8 @@ export function WriteEditor({
   outline: string[];
   /** 채택한 자료 수 */
   adoptedCount: number;
+  step: WriteStep;
+  hasKey: boolean;
 }) {
   const router = useRouter();
   const [doc, setDoc] = useState(initialDoc);
@@ -223,7 +229,7 @@ export function WriteEditor({
   const [versions, setVersions] = useState(initialVersions);
   const [memo, setMemo] = useState("");
   const [tab, setTab] = useState<Tab>("footnotes");
-  const [mode, setMode] = useState<"edit" | "preview" | "final">("edit");
+  const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [picker, setPicker] = useState<{ footnoteId: string | null } | null>(null);
   const [viewing, setViewing] = useState<DocVersion | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<VersionInfo | null>(null);
@@ -239,10 +245,51 @@ export function WriteEditor({
   const usedFns = [...numbers.keys()].map((id) => doc.footnotes.find((f) => f.id === id)).filter(Boolean) as Footnote[];
   const orphanFns = doc.footnotes.filter((f) => !numbers.has(f.id));
   const sourceById = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
-  // 집필 단계의 ‘저장✓’ 는 저장된 원고 기준
-  const savedDoc = useMemo(() => JSON.parse(savedSnapshot) as ThesisDoc, [savedSnapshot]);
-  const savedRefs = useMemo(() => buildReferences(savedDoc, sources).map((r) => r.text), [savedDoc, sources]);
   const refTexts = references.map((r) => r.text);
+
+  /** 본문에서 그 글(문장·제목)을 찾아 선택하고 보여 줌 (각주 표시가 끼어 있어도 앞 12자로 찾음) */
+  function jumpTo(text: string, heading = false) {
+    setMode("edit");
+    requestAnimationFrame(() => {
+      const el = area.current;
+      if (!el) return;
+      let at = -1;
+      let len = text.length;
+      const lines = doc.body.split("\n");
+      if (heading) {
+        const m = lines.findIndex((l) => /^#{1,3}\s/.test(l) && l.replace(/^#+\s+/, "").trim() === text.trim());
+        if (m >= 0) {
+          at = lines.slice(0, m).join("\n").length + (m ? 1 : 0);
+          len = lines[m].length;
+        }
+      } else {
+        at = doc.body.indexOf(text);
+        if (at < 0) {
+          at = doc.body.indexOf(text.slice(0, 12));
+          len = Math.min(text.length + 20, doc.body.length - at);
+        }
+      }
+      if (at < 0) return void toast.info("본문에서 그 자리를 찾지 못했어요.");
+      el.focus();
+      el.setSelectionRange(at, at + len);
+      // 선택한 줄이 보이도록 대략 위치로 스크롤
+      const line = doc.body.slice(0, at).split("\n").length;
+      el.scrollTop = Math.max(0, (line - 3) * (el.scrollHeight / Math.max(1, lines.length)));
+    });
+  }
+
+  /** 지금 원고를 히스토리에 버전으로 저장 (피드백 반영 표시 때) */
+  async function saveVersion(memo: string) {
+    const r = await saveDocument({ doc, memo });
+    if (!r.ok) {
+      toast.error("저장하지 못했어요", { description: r.error });
+      return false;
+    }
+    setSavedSnapshot(JSON.stringify(doc));
+    setVersions((v) => [r.version, ...v]);
+    toast.success("원고를 저장했어요", { description: memo });
+    return true;
+  }
 
   /** 양식 적용(출력함)·최종 확인 표시를 원고에 남긴다 (다른 고친 내용은 저장하지 않음) */
   function mark(stage: "format" | "final", on = true) {
@@ -425,45 +472,68 @@ export function WriteEditor({
     { id: "references", label: "참고문헌", icon: <BookMarked />, badge: references.length },
     { id: "history", label: "히스토리", icon: <History />, badge: versions.length },
     { id: "drafts", label: "AI 초안", icon: <Sparkles /> },
-    { id: "export", label: "출력", icon: <FileDown /> },
   ];
+
+  const saveBar = (
+    <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-3 backdrop-blur">
+      <Input
+        value={memo}
+        onChange={(e) => setMemo(e.target.value)}
+        maxLength={100}
+        placeholder="한 줄 메모 (예: 2장 선행연구 정리)"
+        aria-label="저장 메모"
+        className="min-w-48 flex-1"
+        onKeyDown={(e) => e.key === "Enter" && save()}
+      />
+      <Hint label="저장할 때마다 히스토리에 버전이 기록돼요 (Ctrl+S)">
+        <Button onClick={save} disabled={pending || guest} title={guest ? GUEST_NOTICE : undefined}>
+          {pending ? <Loader2 className="animate-spin" /> : <Save />}
+          저장
+        </Button>
+      </Hint>
+      <span className={cn("text-xs", dirty ? "text-primary" : "text-muted-foreground")}>
+        {dirty ? "● 저장 안 된 변경이 있어요" : versions[0] ? `마지막 저장 ${when(versions[0].savedAt)}` : "아직 저장 전"}
+      </span>
+    </div>
+  );
+
+  if (step === "abstract")
+    return (
+      <div className="flex flex-col gap-3">
+        <TitleCard doc={doc} update={update} />
+        <AbstractCard doc={doc} disabled={guest} onChange={update} />
+        {saveBar}
+      </div>
+    );
+
+  if (step === "export")
+    return (
+      <Card>
+        <CardContent>
+          <DocExport
+            doc={doc}
+            projectId={doc.projectId}
+            references={references.map((r) => r.text)}
+            templates={templates}
+            online={online}
+            dirty={dirty}
+            saving={pending}
+            onTempSave={tempSave}
+            onSave={save}
+            onTemplatesChange={() => router.refresh()}
+            onExported={() => mark("format")}
+          />
+        </CardContent>
+      </Card>
+    );
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
-      <div className="xl:col-span-2">
-        <WritingStages saved={savedDoc} live={doc} savedRefs={savedRefs} liveRefs={refTexts} />
-      </div>
       {/* ── 왼쪽: 원고 ── */}
       <div className="flex min-w-0 flex-col gap-3">
-        <Card>
-          <CardContent className="flex flex-col gap-3">
-            <Input
-              value={doc.title}
-              onChange={(e) => update({ title: e.target.value })}
-              placeholder="논문 제목"
-              aria-label="논문 제목"
-              className="h-10 font-heading text-lg"
-            />
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                value={doc.author}
-                onChange={(e) => update({ author: e.target.value })}
-                placeholder="이름 (예: 홍길동)"
-                aria-label="이름"
-              />
-              <Input
-                value={doc.affiliation}
-                onChange={(e) => update({ affiliation: e.target.value })}
-                placeholder="소속 (예: 한국외국어대학교 대학원 ○○학과 석사과정)"
-                aria-label="소속"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        <AbstractCard doc={doc} disabled={guest} onChange={update} />
-        <VolumeCard body={doc.body} plan={doc.plan} onChange={(plan) => update({ plan })} />
-
+        {step === "chapters" && (
+          <p className="rounded-lg border border-gold/50 bg-gold/10 px-3 py-1.5 text-sm font-medium">AI 초안 — 원문과 대조 후 사용</p>
+        )}
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="mr-1 inline-flex rounded-lg border p-0.5">
             <Button size="sm" variant={mode === "edit" ? "secondary" : "ghost"} onClick={() => setMode("edit")}>
@@ -474,12 +544,6 @@ export function WriteEditor({
               <Eye />
               미리보기
             </Button>
-            <Hint label="A4 종이 모양으로 외대 양식처럼 보기 (초록·목차·각주·참고문헌 포함)">
-              <Button size="sm" variant={mode === "final" ? "secondary" : "ghost"} onClick={() => setMode("final")}>
-                <FileText />
-                최종 원고
-              </Button>
-            </Hint>
           </div>
           {mode === "edit" && (
             <>
@@ -532,50 +596,33 @@ export function WriteEditor({
                 }
                 className="min-h-[60vh] resize-y font-serif text-[15px] leading-8"
               />
-            ) : mode === "preview" ? (
+            ) : (
               <div className="min-h-[60vh] px-2 py-1">
                 <Preview doc={doc} references={refTexts} />
-              </div>
-            ) : (
-              <div className="-mx-2 flex flex-col gap-3">
-                <FinalManuscript doc={doc} references={refTexts} />
-                <FinalCheckBar
-                  {...checkPoints(doc, refTexts)}
-                  dirty={dirty}
-                  checkedAt={savedDoc.marks?.finalAt}
-                  pending={pending}
-                  onCheck={(on) => mark("final", on)}
-                />
               </div>
             )}
           </CardContent>
         </Card>
 
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-3 backdrop-blur">
-          <Input
-            value={memo}
-            onChange={(e) => setMemo(e.target.value)}
-            maxLength={100}
-            placeholder="한 줄 메모 (예: 2장 선행연구 정리)"
-            aria-label="저장 메모"
-            className="min-w-48 flex-1"
-            onKeyDown={(e) => e.key === "Enter" && save()}
-          />
-          <Hint label="저장할 때마다 히스토리에 버전이 기록돼요 (Ctrl+S)">
-            <Button onClick={save} disabled={pending || guest} title={guest ? GUEST_NOTICE : undefined}>
-              {pending ? <Loader2 className="animate-spin" /> : <Save />}
-              저장
-            </Button>
-          </Hint>
-          <span className={cn("text-xs", dirty ? "text-primary" : "text-muted-foreground")}>
-            {dirty ? "● 저장 안 된 변경이 있어요" : versions[0] ? `마지막 저장 ${when(versions[0].savedAt)}` : "아직 저장 전"}
-          </span>
-        </div>
+        {saveBar}
       </div>
 
       {/* ── 오른쪽: 각주 · 참고문헌 · 히스토리 · AI 초안 · HWPX ── */}
       <Card className="h-fit xl:sticky xl:top-4">
         <CardContent className="flex flex-col gap-3">
+          {step === "review" && <ReviewPanel projectId={doc.projectId} body={doc.body} hasKey={hasKey} disabled={guest} onJump={(q) => jumpTo(q)} />}
+          {step === "feedback" && (
+            <FeedbackPanel
+              projectId={doc.projectId}
+              initial={initialDoc.feedback ?? []}
+              disabled={guest}
+              dirty={dirty}
+              onJump={(w) => (w && w !== "전체" ? jumpTo(w, true) : undefined)}
+              onSaveVersion={saveVersion}
+            />
+          )}
+          {step === "chapters" && (
+          <>
           <div className="flex flex-wrap gap-1" role="tablist">
             {tabs.map((t) => (
               <Button
@@ -787,20 +834,7 @@ export function WriteEditor({
             </div>
           )}
 
-          {tab === "export" && (
-            <DocExport
-              doc={doc}
-              projectId={doc.projectId}
-              references={references.map((r) => r.text)}
-              templates={templates}
-              online={online}
-              dirty={dirty}
-              saving={pending}
-              onTempSave={tempSave}
-              onSave={save}
-              onTemplatesChange={() => router.refresh()}
-              onExported={() => mark("format")}
-            />
+          </>
           )}
         </CardContent>
       </Card>
@@ -923,5 +957,35 @@ function SourcePicker({
         </ul>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function TitleCard({ doc, update }: { doc: ThesisDoc; update: (p: Partial<ThesisDoc>) => void }) {
+  return (
+          <Card>
+            <CardContent className="flex flex-col gap-3">
+              <Input
+                value={doc.title}
+                onChange={(e) => update({ title: e.target.value })}
+                placeholder="논문 제목"
+                aria-label="논문 제목"
+                className="h-10 font-heading text-lg"
+              />
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Input
+                  value={doc.author}
+                  onChange={(e) => update({ author: e.target.value })}
+                  placeholder="이름 (예: 홍길동)"
+                  aria-label="이름"
+                />
+                <Input
+                  value={doc.affiliation}
+                  onChange={(e) => update({ affiliation: e.target.value })}
+                  placeholder="소속 (예: 한국외국어대학교 대학원 ○○학과 석사과정)"
+                  aria-label="소속"
+                />
+              </div>
+            </CardContent>
+          </Card>
   );
 }

@@ -36,10 +36,15 @@ async function cleanDoc(d: Omit<ThesisDoc, "updatedAt">): Promise<ThesisDoc | st
   };
   if (d.abstract) out.abstract = String(d.abstract).slice(0, 5000);
   if (d.keywords) out.keywords = String(d.keywords).slice(0, 300);
-  const plan = cleanPlan(d.plan);
+  // 목차 계획·분량·검토·피드백은 각 단계 화면(연구 설정 포함)에서만 바꾼다 → 본문 저장은 저장된 값을 그대로 둠
+  const stored = await getDoc(d.projectId);
+  const plan = stored?.plan ?? cleanPlan(d.plan);
   if (plan) out.plan = plan;
   const marks = cleanMarks(d.marks);
   if (marks) out.marks = marks;
+  if (stored?.outlinePlan) out.outlinePlan = stored.outlinePlan;
+  if (stored?.review) out.review = stored.review;
+  if (stored?.feedback) out.feedback = stored.feedback;
   return out;
 }
 
@@ -137,7 +142,12 @@ export async function restoreVersion(id: string): Promise<Result<{ doc: ThesisDo
     const old = await getVersion(id);
     if (!old) return { ok: false, error: "버전을 찾을 수 없어요." };
     const when = new Date(old.savedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
-    const { doc, ...version } = await saveDocWithVersion(old.doc, `${when} 버전으로 되돌림`);
+    // 목차 계획·검토·피드백 목록은 지금 것을 그대로 둠 (본문만 예전으로)
+    const cur = await getDoc(old.doc.projectId);
+    const { doc, ...version } = await saveDocWithVersion(
+      { ...old.doc, outlinePlan: cur?.outlinePlan, review: cur?.review, feedback: cur?.feedback },
+      `${when} 버전으로 되돌림`
+    );
     revalidatePath("/write");
     return { ok: true, doc, version };
   } catch (e) {

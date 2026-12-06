@@ -204,6 +204,40 @@ export type ThesisDoc = {
   plan?: DocPlan;
   /** 집필 단계 중 저장으로 알 수 없는 것: 양식 적용(출력함)·최종 확인 한 때 */
   marks?: { formatAt?: string; finalAt?: string };
+  /** AI 집필 ① 목차: 초안 → AI 비평 → 내 의견 → AI 수정 → 승인 (서버만 바꿈, 원고 저장이 덮어쓰지 않음) */
+  outlinePlan?: OutlinePlan;
+  /** AI 집필 ④ 검토: 마지막으로 검토한 때와 남은 문제 수 */
+  review?: { at: string; issues: number };
+  /** AI 집필 ⑦ 교수님 피드백 반영 목록 */
+  feedback?: FeedbackItem[];
+};
+
+export type OutlineCritique = {
+  at: string;
+  summary: string;
+  points: { issue: string; evidence: string; fix: string }[];
+  /** AI 가 고친 목차 ("# 장" / "## 절" 줄) */
+  suggested: string;
+};
+export type OutlinePlan = {
+  /** 지금 목차 ("# 장" / "## 절" 줄) */
+  draft: string;
+  critique?: OutlineCritique;
+  /** 비평에 대한 내 의견 */
+  comment?: string;
+  approvedAt?: string;
+  log?: { at: string; what: string }[];
+};
+export type FeedbackItem = {
+  id: string;
+  at: string;
+  /** 교수님 피드백 원문 (한 항목) */
+  text: string;
+  /** 고칠 자리 (장·절 제목 또는 "전체") */
+  where: string;
+  /** 어떻게 고칠지 (AI 제안, 내가 고칠 수 있음) */
+  action: string;
+  doneAt?: string;
 };
 
 export const DOC_KINDS = ["thesis", "journal", "report"] as const;

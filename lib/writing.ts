@@ -93,3 +93,90 @@ export const STAGE_HINT: Record<Stage, string> = {
 
 /** 목차 기본값: 분량 설정이 학위논문일 때만 켬 (학술지 논문·연구보고서는 보통 목차가 없음) */
 export const tocDefault = (doc: { plan?: { kind: string } }) => doc.plan?.kind === "thesis";
+
+// ── 분량: 학술지 A4 쪽수 어림 ─────────────────────────────────────────────────────
+/** 학술지 A4 한 쪽에 들어가는 본문 글자 수 (어림) */
+export const PAGE_CHARS = 1600;
+/** 목표 쪽수 (학술지 20쪽) */
+export const TARGET_PAGES = 20;
+export const pagesOf = (chars: number) => Math.floor((chars / PAGE_CHARS) * 10) / 10;
+
+/** 본문의 장(#)·절(##) 제목 줄 */
+export function outlineHeadings(body: string) {
+  return body
+    .split("\n")
+    .filter((l) => /^#{1,2}\s+\S/.test(l))
+    .map((l) => l.trim());
+}
+
+/** 목차 글("# 장" / "## 절" 줄)에서 장 제목만 */
+export const outlineChapters = (draft: string) =>
+  draft
+    .split("\n")
+    .map((l) => l.match(/^#\s+(.+)$/)?.[1].trim())
+    .filter((t): t is string => !!t);
+
+// ── AI 집필 ④ 검토: 규칙으로 먼저 찾기 (키 없어도 됨) ─────────────────────────────────
+export const REVIEW_KIND_LIST = ["중복", "계획형 문장", "근거 없는 주장"] as const;
+export type ReviewKind = (typeof REVIEW_KIND_LIST)[number];
+export type ReviewIssue = { kind: ReviewKind; quote: string; why: string; fix: string; where: string; by: "규칙" | "AI" };
+
+const NOTE_RE = /\[\^[a-z0-9]{4,12}\]/g;
+export type Sentence = { text: string; hasNote: boolean; where: string; chapter: number };
+
+/** 본문 문장들 (제목·표·<표> 줄 빼고). text 는 각주 표시를 뺀 문장 */
+export function sentencesOf(body: string): Sentence[] {
+  const out: Sentence[] = [];
+  let where = "";
+  let chapter = 0;
+  for (const block of body.split(/\n\s*\n/)) {
+    const line = block.trim();
+    if (!line) continue;
+    const h = line.match(/^(#{1,3})\s+(.+)$/);
+    if (h) {
+      if (h[1].length === 1) chapter++;
+      where = h[2].trim();
+      continue;
+    }
+    if (line.startsWith("|") || /^<표\s*\d*>/.test(line)) continue;
+    for (const raw of line.split(/(?<=[.?!])\s+/)) {
+      const t = raw.trim();
+      if (t.length < 8) continue;
+      out.push({ text: t.replace(NOTE_RE, "").trim(), hasNote: t.includes("[^"), where: where || "(장 없음)", chapter });
+    }
+  }
+  return out;
+}
+
+const PLAN_RE = /(할|볼|하고자|살펴볼|분석할|논의할|제시할|검토할|밝힐|다룰)\s?(것이다|예정이다)|하고자 한다|하고자 하였다|할 예정이다/;
+const CLAIM_RE = /\d|%|증가|감소|급증|급성장|확대|대부분|대다수|많은|높은|낮은|크게|나타났다|밝혀졌다|알려져|입증|확인되었다|증명/;
+const norm = (t: string) => t.replace(/[\s\p{P}]/gu, "");
+
+export function ruleReview(body: string): ReviewIssue[] {
+  const list = sentencesOf(body);
+  const lastChapter = Math.max(1, ...list.map((s) => s.chapter));
+  const issues: ReviewIssue[] = [];
+  const seen = new Map<string, Sentence>();
+  for (const s of list) {
+    const key = norm(s.text);
+    if (key.length >= 20) {
+      const first = seen.get(key);
+      if (first)
+        issues.push({ kind: "중복", quote: s.text, where: s.where, by: "규칙", why: `‘${first.where}’의 문장과 같아요.`, fix: "한쪽을 지우거나 다른 내용으로 바꿔요." });
+      else seen.set(key, s);
+    }
+    // 서론(첫 장)의 연구 목적 문장은 괜찮음
+    if (s.chapter > 1 && PLAN_RE.test(s.text))
+      issues.push({
+        kind: "계획형 문장",
+        quote: s.text,
+        where: s.where,
+        by: "규칙",
+        why: s.chapter === lastChapter ? "결론에서 앞으로 할 일처럼 썼어요." : "본론에서 하지 않은 일을 계획처럼 썼어요.",
+        fix: "실제로 한 분석·결과를 ‘~하였다’, ‘~으로 나타났다’로 쓰거나, 후속 연구 제언으로 옮겨요.",
+      });
+    if (!s.hasNote && !s.text.includes(NEED) && !s.text.includes("[확인 필요]") && CLAIM_RE.test(s.text) && s.chapter !== lastChapter)
+      issues.push({ kind: "근거 없는 주장", quote: s.text, where: s.where, by: "규칙", why: "수치·단정 표현이 있는데 각주(출처)가 없어요.", fix: "채택 자료로 각주를 달거나, 근거가 없으면 [보완 필요]를 붙여요." });
+  }
+  return issues;
+}

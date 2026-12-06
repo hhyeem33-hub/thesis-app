@@ -10,7 +10,7 @@ import type { Footnote, Source } from "./types";
 /** 한 장에 보낼 채택 자료 수와 자료마다 보낼 글자 수 (비용·정확도 균형) */
 const MAX_SOURCES = 24;
 const EXCERPT_CHARS = 1500;
-const NEED_CHECK = "[확인 필요]";
+const NEED_CHECK = "[보완 필요]";
 
 export type ChapterDraft =
   | {
@@ -70,6 +70,13 @@ export async function draftChapter(projectId: string, chapter: string): Promise<
       summary: s.classification?.summary ?? "",
       excerpt: s.content.slice(0, EXCERPT_CHARS),
       topic: topicOf(s),
+      analysis: [
+        s.classification?.decision?.finalKeywords?.length ? `키워드 ${s.classification.decision.finalKeywords.join(", ")}` : s.classification?.keywords?.length ? `키워드 ${s.classification.keywords.join(", ")}` : "",
+        s.classification?.reason ? `관련 이유 ${s.classification.reason}` : "",
+        s.classification?.decision?.note ? `연구자 메모 ${s.classification.decision.note}` : "",
+      ]
+        .filter(Boolean)
+        .join(" / "),
     };
   });
 
@@ -90,8 +97,9 @@ export async function draftChapter(projectId: string, chapter: string): Promise<
   const sentence = (text: string, keys: string[]) => {
     let t = text.trim();
     const srcs = [...new Set(keys.map((k) => k.trim().toUpperCase()))].map((k) => byKey.get(k)).filter((s): s is Source => !!s);
-    // 근거 없이 숫자(통계·연도·비율)를 말하는 문장은 반드시 [확인 필요] (장 도입·연결 문장은 그대로)
-    if (!srcs.length && /\d/.test(t) && !t.includes(NEED_CHECK)) t = `${t.replace(/\s+$/, "")} ${NEED_CHECK}`;
+    // 근거 자료가 없는 문장은 모두 [보완 필요] (AI 가 붙인 [확인 필요]도 같은 표시로)
+    t = t.replaceAll("[확인 필요]", NEED_CHECK);
+    if (!srcs.length && !t.includes(NEED_CHECK)) t = `${t.replace(/\s+$/, "")} ${NEED_CHECK}`;
     if (t.includes(NEED_CHECK)) needCheck++;
     for (const s of srcs) {
       const id = newFootnoteId();
