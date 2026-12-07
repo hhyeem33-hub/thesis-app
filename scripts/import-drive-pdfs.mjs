@@ -189,20 +189,22 @@ if (!APPLY) {
   process.exit(0);
 }
 const now = new Date().toISOString();
+// 깨진 글자(짝 없는 surrogate)는 JSON 으로 못 보냄 → 고쳐서 보냄
+const clean = (s) => String(s ?? "").toWellFormed();
 const rows = fresh.map(({ c, p }) => ({
   id: randomUUID(),
   user_id: uid,
   project_id: projectId,
-  title: p.title.slice(0, 200),
+  title: clean(p.title.slice(0, 200)),
   type: "pdf",
   origin: `구글 드라이브: ${c.path}`,
-  content: c.content.slice(0, 60000),
+  content: clean(c.content.slice(0, 60000)),
   created_at: now,
   updated_at: now,
   classification: null,
   bib: {
     kind: c.type === "신문기사·웹자료" ? "web" : "article",
-    authors: p.authors,
+    authors: clean(p.authors),
     year: p.year,
     journal: "",
     volume: "",
