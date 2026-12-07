@@ -1,27 +1,27 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Copy, FolderUp, Link2, Link2Off, Loader2, Share2 } from "lucide-react";
+import { Copy, Link2, Link2Off, Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
-import { disableShare, enableShare, sendToDriveShare, shareStatus } from "@/app/share-actions";
+import { disableShare, enableShare, shareStatus } from "@/app/share-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { GUEST_NOTICE, useGuest } from "@/components/use-guest";
 import type { ShareKind } from "@/lib/shares";
 
-/** 공유 버튼: "공유해도 되는 자료"로 표시 → 읽기 전용 링크 복사 / 공유 끄기 / 드라이브 공유 폴더로 보내기 */
+/** 공유 버튼: "공유해도 되는 자료"로 표시 → 읽기 전용 링크 복사 / 공유 끄기 (드라이브 공유 폴더로 보내기는 2026-12-07 숨김) */
 export function ShareButton({
   kind,
   id,
   title,
-  online,
   size = "sm",
 }: {
   kind: ShareKind;
   id: string;
   title: string;
-  online: boolean;
+  /** 예전 ‘드라이브 공유 폴더로 보내기’용 (지금은 안 씀) */
+  online?: boolean;
   size?: "sm" | "xs";
 }) {
   const guest = useGuest();
@@ -57,15 +57,6 @@ export function ShareButton({
       toast.success("공유를 껐어요", { description: "예전 링크는 이제 열리지 않아요." });
     });
 
-  const toDrive = () =>
-    startTransition(async () => {
-      const r = await sendToDriveShare(kind, id);
-      if (!r.ok) return void toast.error("드라이브로 보내지 못했어요", { description: r.error });
-      const s = await shareStatus(kind, id);
-      if (s.ok) setUrl(s.url);
-      toast.success("드라이브 ‘논문작업실/공유’ 폴더에 넣었어요", { description: r.file });
-    });
-
   return (
     <>
       <Button size={size} variant="outline" onClick={openDialog} title={guest ? GUEST_NOTICE : `${what} 공유`} disabled={guest}>
@@ -98,9 +89,6 @@ export function ShareButton({
                 <Button variant="outline" size="sm" onClick={turnOff} disabled={pending}>
                   <Link2Off /> 공유 끄기
                 </Button>
-                <Button variant="outline" size="sm" onClick={toDrive} disabled={pending || online} title={online ? "내 컴퓨터에서만 돼요" : undefined}>
-                  <FolderUp /> 드라이브 공유 폴더로 보내기{online && " (내 컴퓨터에서만)"}
-                </Button>
               </div>
             </div>
           ) : (
@@ -109,11 +97,6 @@ export function ShareButton({
                 {pending ? <Loader2 className="animate-spin" /> : <Link2 />}
                 공유해도 되는 {what}로 표시하고 링크 만들기
               </Button>
-              {!online && (
-                <Button variant="outline" onClick={toDrive} disabled={pending}>
-                  <FolderUp /> 드라이브 공유 폴더로 보내기
-                </Button>
-              )}
             </div>
           )}
         </DialogContent>

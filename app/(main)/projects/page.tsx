@@ -1,15 +1,12 @@
 import { Suspense } from "react";
 import { Laptop } from "lucide-react";
 import { connection } from "next/server";
-import { AiDraftDialog } from "@/components/ai-draft-dialog";
-import { AiWritingGuide } from "@/components/ai-writing-guide";
 import { NewProjectDialog } from "@/components/new-project-dialog";
 import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
 import { ProjectsTable } from "@/components/projects-table";
 import { ProjectVisibility } from "@/components/project-visibility";
 import { getHiddenProjectIds } from "@/lib/hidden-projects";
-import { getAiKeyStatus } from "@/lib/ai";
 import { ONLINE } from "@/lib/db";
 import { countAiDocs } from "@/lib/folders";
 import { getProjects } from "@/lib/store";
@@ -41,7 +38,6 @@ async function ProjectsContent() {
       </div>
     );
   }
-  const keyStatus = await getAiKeyStatus();
   const hiddenIds = await getHiddenProjectIds();
   const shown = projects.filter((p) => !hiddenIds.has(p.id));
   const rows = await Promise.all(
@@ -54,14 +50,7 @@ async function ProjectsContent() {
         title="프로젝트"
         description="만든 프로젝트 (최신순)"
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <AiDraftDialog
-              projects={projects.map((p) => ({ id: p.id, name: p.name }))}
-              hasKey={keyStatus.source !== "none"}
-              onVercel={ONLINE}
-            />
-            <NewProjectDialog existingNames={projects.map((p) => p.name)} online={ONLINE} />
-          </div>
+          <NewProjectDialog existingNames={projects.map((p) => p.name)} online={ONLINE} />
         }
       />
       {ONLINE && (
@@ -77,7 +66,6 @@ async function ProjectsContent() {
         shown={shown.map((p) => ({ id: p.id, name: p.name }))}
         hidden={projects.filter((p) => hiddenIds.has(p.id)).map((p) => ({ id: p.id, name: p.name }))}
       />
-      <AiWritingGuide projectName={projects[0]?.name ?? "프로젝트 이름"} />
     </div>
   );
 }

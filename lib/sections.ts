@@ -2,6 +2,7 @@
 export type SectionTab = { title: string; href: string };
 export type Section = { key: string; title: string; href: string; tabs: SectionTab[]; /** 이 주소로 시작하면 이 메뉴 */ owns: string[] };
 
+// 숨긴 화면(2026-12-07): 자료 현황 /sources/stats · 자료 연표 /timeline · 연결 상태 /connections · 작동 방법 /guide — 탭에서만 뺐고 주소로는 열림
 export const SECTIONS: Section[] = [
   { key: "dashboard", title: "대시보드", href: "/dashboard", tabs: [], owns: ["/dashboard"] },
   {
@@ -22,8 +23,6 @@ export const SECTIONS: Section[] = [
     tabs: [
       { title: "서가", href: "/sources" },
       { title: "AI 판단·분류", href: "/classify" },
-      { title: "자료 현황", href: "/sources/stats" },
-      { title: "자료 연표", href: "/timeline" },
       { title: "원문 보기", href: "/viewer" },
       { title: "소비자 후기", href: "/reviews" },
     ],
@@ -51,9 +50,7 @@ export const SECTIONS: Section[] = [
     tabs: [
       { title: "연구 주제·분량", href: "/research" },
       { title: "프로젝트", href: "/projects" },
-      { title: "연결 상태", href: "/connections" },
       { title: "경로·키", href: "/settings" },
-      { title: "작동 방법", href: "/guide" },
     ],
     owns: ["/research", "/projects", "/connections", "/settings", "/guide"],
   },

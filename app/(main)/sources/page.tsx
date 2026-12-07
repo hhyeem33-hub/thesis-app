@@ -1,14 +1,13 @@
 import { pickProject } from "@/lib/current-project";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Columns3, FileCheck2, List } from "lucide-react";
+import { FileCheck2 } from "lucide-react";
 import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
 import { SourcesKanban } from "@/components/sources-kanban";
 import { SourcesList, type SourceListItem } from "@/components/sources-list";
-import { cn } from "@/lib/utils";
 import { getAiKeyStatus } from "@/lib/ai";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
@@ -21,11 +20,6 @@ export default function SourcesPage({ searchParams }: { searchParams: Promise<{ 
       <PageHeader
         title="서가"
         description="골라 보고 채택·보류·제외를 정해요."
-        action={
-          <Suspense fallback={null}>
-            <ViewToggle searchParams={searchParams} />
-          </Suspense>
-        }
       />
       <Suspense fallback={<ProjectsSkeleton />}>
         <SourcesContent searchParams={searchParams} />
@@ -73,22 +67,6 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<{ view?:
         원문 있음 <b className="tabular-nums">{pdf.have}</b> / 전체 <span className="tabular-nums">{pdf.total}</span>
       </Link>
       <SourcesList sources={items} hasKey={keyStatus.source !== "none" || ONLINE} currentProjectId={current?.id} />
-    </div>
-  );
-}
-
-/** 표 보기 / 칸반 보기 */
-async function ViewToggle({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const kanban = (await searchParams).view === "kanban";
-  const tab = (on: boolean) => cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm", on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground");
-  return (
-    <div className="inline-flex rounded-full border bg-card p-0.5" role="tablist" aria-label="보기 방식">
-      <Link href="/sources" className={tab(!kanban)} role="tab" aria-selected={!kanban}>
-        <List className="size-4" /> 표
-      </Link>
-      <Link href="/sources?view=kanban" className={tab(kanban)} role="tab" aria-selected={kanban}>
-        <Columns3 className="size-4" /> 칸반 보기
-      </Link>
     </div>
   );
 }

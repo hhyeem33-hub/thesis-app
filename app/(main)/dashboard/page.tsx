@@ -96,7 +96,7 @@ async function DashboardContent() {
     { label: "연구 주제·연구 질문 적기", done: !!(research?.purpose && research.questions.length), href: "/research" },
     { label: `자료 10개 이상 모으기 (${mine.length}개)`, done: mine.length >= 10, href: "/sources/new" },
     { label: `AI 판단 받기 (남은 ${mine.length - judged}개)`, done: mine.length > 0 && judged === mine.length, href: "/classify" },
-    { label: `채택·보류·제외 정하기 (남은 ${mine.length - decided}개)`, done: mine.length > 0 && decided === mine.length, href: "/sources?view=kanban" },
+    { label: `채택·보류·제외 정하기 (남은 ${mine.length - decided}개)`, done: mine.length > 0 && decided === mine.length, href: "/sources" },
     { label: `채택 자료 원문 PDF 연결 (없음 ${adoptedNoPdf}개)`, done: adopted.length > 0 && adoptedNoPdf === 0, href: "/originals" },
     { label: "목차 승인", done: !!doc?.outlinePlan?.approvedAt, href: "/write?step=outline" },
     { label: "국문초록·주제어", done: !!(doc?.abstract?.trim() && doc?.keywords?.trim()), href: "/write?step=abstract" },
