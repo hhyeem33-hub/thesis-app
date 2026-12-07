@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Ban, Check, CheckCheck, FilePlus2, Library, Loader2, Pause, Search, X } from "lucide-react";
 import { toast } from "sonner";
-import { decideSources } from "@/app/source-actions";
+import { decideBatch } from "@/app/source-actions";
 import { BulkClassify } from "@/components/bulk-classify";
 import { GradeBadge } from "@/components/grade-badge";
 import { Hint } from "@/components/hint";
@@ -118,7 +118,10 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState(0);
   const [autoOpen, setAutoOpen] = useState(false);
-  const seq = useRef(new Map<string, number>());
+  // 묶음 저장: 아직 안 보낸 결정(자료 id → 결정), 보내는 중인 개수, 보내기 타이머
+  const queue = useRef(new Map<string, { status: DecisionStatus | null; what: string; before: Classification | null; done: ((ok: boolean) => void)[] }>());
+  const inflight = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const kinds = useMemo(() => new Map(items.map((s) => [s.id, kindOf(s)])), [items]);
 
@@ -165,33 +168,66 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
     setItems((list) => list.map((s) => (s.id === id ? { ...s, classification } : s)));
 
   /**
-   * 누르면 화면 색부터 바로 바꾸고(낙관적 표시), 저장은 뒤에서 한다.
-   * 저장에 실패하면 원래대로 되돌리고 ‘저장 실패’ 알림. 같은 자료를 그사이 또 눌렀으면 마지막 것만 반영.
+   * 누르면 화면 색부터 바로 바꾸고(낙관적 표시), 저장은 모아서 한다.
+   * 마지막으로 누르고 0.7초 동안 더 누르지 않으면 그동안 누른 것을 한 번에 서버로 보낸다(묶음 저장).
+   * 한 번에 한 묶음만 보내고, 보내는 동안 누른 것은 다음 묶음으로. 같은 자료를 여러 번 누르면 마지막 것만.
+   * 저장에 실패하면 그 묶음을 원래대로 되돌리고 ‘저장 실패’ 알림.
    */
-  async function save(ids: string[], status: DecisionStatus | null, what: string) {
+  function save(ids: string[], status: DecisionStatus | null, what: string, now = false): Promise<boolean> {
+    if (!ids.length) return Promise.resolve(true);
+    const byId = new Map(items.map((s) => [s.id, s]));
     const idSet = new Set(ids);
-    const before = new Map(items.filter((s) => idSet.has(s.id)).map((s) => [s.id, s.classification]));
-    const mine = new Map(ids.map((id) => [id, (seq.current.get(id) ?? 0) + 1]));
-    for (const [id, n] of mine) seq.current.set(id, n);
-    const latest = (id: string) => mine.has(id) && seq.current.get(id) === mine.get(id);
+    const done = new Promise<boolean>((resolve) => {
+      let left = ids.length;
+      let allOk = true;
+      const one = (ok: boolean) => {
+        allOk &&= ok;
+        if (--left === 0) resolve(allOk);
+      };
+      for (const id of ids) {
+        const prev = queue.current.get(id);
+        queue.current.set(id, {
+          status,
+          what,
+          before: prev ? prev.before : (byId.get(id)?.classification ?? null),
+          done: [...(prev?.done ?? []), one],
+        });
+      }
+    });
     const at = new Date().toISOString();
     setItems((list) => list.map((s) => (idSet.has(s.id) ? { ...s, classification: withStatus(s.classification, status, at) } : s)));
-    setPending((n) => n + 1);
-    let r: Awaited<ReturnType<typeof decideSources>>;
+    setPending(queue.current.size + inflight.current);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, now ? 0 : 700);
+    return done;
+  }
+
+  async function flush() {
+    timer.current = null;
+    if (inflight.current || !queue.current.size) return;
+    const batch = [...queue.current];
+    queue.current.clear();
+    inflight.current = batch.length;
+    setPending(batch.length);
+    let r: Awaited<ReturnType<typeof decideBatch>>;
     try {
-      r = await decideSources(ids, status, what);
+      r = await decideBatch(batch.map(([id, c]) => ({ id, status: c.status, what: c.what })));
     } catch {
       r = { ok: false, error: "서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요." };
     }
-    setPending((n) => n - 1);
+    inflight.current = 0;
+    const requeued = new Set(queue.current.keys()); // 보내는 동안 또 누른 자료는 그 결정이 우선
     if (!r.ok) {
-      setItems((list) => list.map((s) => (latest(s.id) && before.has(s.id) ? { ...s, classification: before.get(s.id) ?? null } : s)));
-      toast.error("저장 실패", { description: `${r.error} · 원래대로 되돌렸어요. 다시 눌러 주세요.` });
-      return false;
+      const revert = new Map(batch.filter(([id]) => !requeued.has(id)).map(([id, c]) => [id, c.before]));
+      setItems((list) => list.map((s) => (revert.has(s.id) ? { ...s, classification: revert.get(s.id) ?? null } : s)));
+      toast.error("저장 실패", { description: `${batch.length}개 · ${r.error} · 원래대로 되돌렸어요. 다시 눌러 주세요.` });
+    } else {
+      const saved = r.saved ?? {};
+      setItems((list) => list.map((s) => (saved[s.id] && !requeued.has(s.id) ? { ...s, classification: saved[s.id] } : s)));
     }
-    const saved = r.saved ?? {};
-    setItems((list) => list.map((s) => (saved[s.id] && latest(s.id) ? { ...s, classification: saved[s.id] } : s)));
-    return true;
+    for (const [, c] of batch) for (const f of c.done) f(r.ok);
+    setPending(queue.current.size);
+    if (queue.current.size) void flush();
   }
 
   function decide(s: SourceListItem, status: DecisionStatus) {
@@ -203,7 +239,7 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
     const ids = [...selected];
     if (!ids.length) return;
     const label = status ? DECISION_LABEL[status] : "미정";
-    if (await save(ids, status, `여러 개 한꺼번에 ‘${label}’(으)로`)) {
+    if (await save(ids, status, `여러 개 한꺼번에 ‘${label}’(으)로`, true)) {
       setSelected(new Set());
       toast.success(`${ids.length}개를 ‘${label}’(으)로 저장했어요`);
     }
@@ -228,7 +264,7 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
   async function autoAdopt() {
     const ids = autoPick.ids;
     setAutoOpen(false);
-    if (await save(ids, "adopted", "관련도 4등급 이상 학술지·학위논문 모두 채택"))
+    if (await save(ids, "adopted", "관련도 4등급 이상 학술지·학위논문 모두 채택", true))
       toast.success(`${ids.length}개를 채택했어요`);
   }
 

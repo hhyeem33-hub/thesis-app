@@ -81,7 +81,7 @@ export async function saveSource(source: Source) {
  */
 export async function updateClassifications(
   ids: string[],
-  change: (c: Classification | null) => Classification | null
+  change: (c: Classification | null, id: string) => Classification | null
 ): Promise<Map<string, Classification>> {
   const now = new Date().toISOString();
   const done = new Map<string, Classification>();
@@ -90,7 +90,7 @@ export async function updateClassifications(
     const rows: { id: string; classification: Classification; updatedAt: string }[] = [];
     for (const id of ids) {
       if (!current.has(id)) continue; // 내 자료가 아니거나 없음
-      const next = change(current.get(id) ?? null);
+      const next = change(current.get(id) ?? null, id);
       if (next) rows.push({ id, classification: next, updatedAt: now });
     }
     await dbSetClassifications(rows);
@@ -102,7 +102,7 @@ export async function updateClassifications(
     const want = new Set(ids);
     for (const s of list) {
       if (!want.has(s.id)) continue;
-      const next = change(s.classification ?? null);
+      const next = change(s.classification ?? null, s.id);
       if (!next) continue;
       s.classification = next;
       s.updatedAt = now;

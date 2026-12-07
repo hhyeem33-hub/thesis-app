@@ -219,9 +219,9 @@ export async function dbGetClassifications(ids: string[]): Promise<Map<string, C
 /** 판단(classification)·수정 시각만 저장 — 본문은 다시 보내지 않는다 (내 자료만) */
 export async function dbSetClassifications(rows: { id: string; classification: Classification; updatedAt: string }[]) {
   const uid = await requireWriter();
-  for (let i = 0; i < rows.length; i += 10) {
+  for (let i = 0; i < rows.length; i += 25) {
     const results = await Promise.all(
-      rows.slice(i, i + 10).map((r) =>
+      rows.slice(i, i + 25).map((r) =>
         db()
           .from("sources")
           .update({ classification: r.classification, updated_at: r.updatedAt })

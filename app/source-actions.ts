@@ -210,6 +210,30 @@ export async function decideSources(
   }
 }
 
+/** 서가에서 누른 결정들을 한 번에 저장 (자료마다 상태가 달라도 됨, 같은 상태면 건너뜀) */
+export async function decideBatch(
+  changes: { id: string; status: Decision["status"]; what: string }[]
+): Promise<ActionResult & { saved?: Record<string, Classification> }> {
+  const blocked = await guestBlock();
+  if (blocked) return blocked;
+  const byId = new Map<string, { status: Decision["status"]; what: string }>();
+  for (const c of changes.slice(0, 3000)) {
+    if (typeof c?.id !== "string" || !c.id) continue;
+    if (c.status !== null && !DECISIONS.includes(c.status)) return { ok: false, error: "잘못된 상태예요." };
+    byId.set(c.id, { status: c.status, what: String(c.what ?? "").slice(0, 200) });
+  }
+  if (!byId.size) return { ok: true, saved: {} };
+  try {
+    const done = await updateClassifications([...byId.keys()], (c, id) => {
+      const want = byId.get(id)!;
+      return (c?.decision?.status ?? null) === want.status ? null : applyDecision(c, { status: want.status }, want.what);
+    });
+    return { ok: true, saved: Object.fromEntries(done) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 /** 자세히 창에 필요한 것: 자료 + 그 프로젝트의 목차(토픽 고르기용) */
 export async function sourceForReview(id: string) {
   const source = await getSource(id);
