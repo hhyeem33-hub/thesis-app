@@ -6,18 +6,16 @@ import { CountUp } from "@/components/count-up";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
-import { ProgressKanban, type ProgressCard } from "@/components/progress-kanban";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { countChars } from "@/lib/bib";
 import { pickProject } from "@/lib/current-project";
 import { getDoc } from "@/lib/documents";
 import { hasPdf } from "@/lib/pdf-link";
-import { getStages } from "@/lib/progress";
 import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { pagesOf, TARGET_PAGES } from "@/lib/writing";
+import { chapterChars, PAGE_CHARS, pagesOf, TARGET_PAGES } from "@/lib/writing";
 
 export default function DashboardPage() {
   return (
@@ -52,17 +50,16 @@ async function DashboardContent() {
   try {
     const projects = await getProjects();
     const project = await pickProject(projects);
-    const [sources, stages, docs, research] = await Promise.all([
+    const [sources, doc, research] = await Promise.all([
       getSources(),
-      getStages(),
-      Promise.all(projects.map((p) => getDoc(p.id).catch(() => null))),
+      project ? getDoc(project.id).catch(() => null) : null,
       project ? getProjectResearch(project.id) : null,
     ]);
-    data = { projects, project, sources, stages, docs, research };
+    data = { project, sources, doc, research };
   } catch (e) {
     return <DataError error={e} />;
   }
-  const { projects, project, sources, stages, docs, research } = data;
+  const { project, sources, doc, research } = data;
   if (!project)
     return (
       <>
@@ -73,7 +70,6 @@ async function DashboardContent() {
       </>
     );
 
-  const doc = docs[projects.indexOf(project)];
   const mine = sources.filter((s) => s.projectId === project.id);
   const active = mine.filter((s) => s.classification?.decision?.status !== "excluded");
   const withPdf = active.filter(hasPdf).length;
@@ -95,7 +91,7 @@ async function DashboardContent() {
   ];
   const current = flow.findIndex((f) => !f.done);
 
-  // 지금 할 일 (위에서부터 차례로)
+  // 다음에 할 일 하나 (위에서부터 차례로 첫 번째 안 한 것)
   const todo: { label: string; done: boolean; href: string }[] = [
     { label: "연구 주제·연구 질문 적기", done: !!(research?.purpose && research.questions.length), href: "/research" },
     { label: `자료 10개 이상 모으기 (${mine.length}개)`, done: mine.length >= 10, href: "/sources/new" },
@@ -111,13 +107,14 @@ async function DashboardContent() {
     { label: "출력 (PDF·DOCX·HWPX)", done: !!doc?.marks?.formatAt, href: "/write?step=export" },
     ...(doc?.feedback?.length ? [{ label: `교수님 피드백 반영 (남은 ${feedbackLeft}개)`, done: feedbackLeft === 0, href: "/write?step=feedback" }] : []),
   ];
-  const next = todo.findIndex((t) => !t.done);
+  const next = todo.find((t) => !t.done);
 
-  // 논문 진행 칸반: 저장한 단계가 없으면 원고가 있으면 ‘초안’, 없으면 ‘자료 모으기’
-  const progress: ProgressCard[] = projects.map((p, i) => {
-    const body = docs[i]?.body ?? "";
-    return { id: p.id, name: p.name, stage: stages[p.id] ?? (body.trim() ? "draft" : "collect"), sources: sources.filter((s) => s.projectId === p.id).length, chars: countChars(body) };
-  });
+  // 장별 원고 진행 (목표: 분량 설정의 장별 글자 수, 없으면 20쪽을 장 수로 나눔)
+  const chapters = chapterChars(doc?.body ?? "");
+  const goalPages = (i: number) => {
+    const t = doc?.plan?.targets?.[i];
+    return t ? Math.max(1, Math.round(t / PAGE_CHARS)) : Math.max(1, Math.round(TARGET_PAGES / Math.max(chapters.length, 1)));
+  };
 
   return (
     <>
@@ -140,6 +137,12 @@ async function DashboardContent() {
             </Link>
           </div>
         ))}
+        {next && (
+          <Link href={next.href} className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-accent">
+            다음: {next.label}
+            <ArrowRight className="size-4" />
+          </Link>
+        )}
       </nav>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -149,39 +152,39 @@ async function DashboardContent() {
         <Stat label="원고" value={pages} unit={`/ ${TARGET_PAGES}쪽`} note={`${chars.toLocaleString()}자 · 학술지 기준`} href="/write" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle>지금 할 일</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="flex flex-col">
-              {todo.map((t, i) => (
-                <li key={t.label}>
-                  <Link
-                    href={t.href}
-                    className={cn("flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent", i === next && "bg-secondary font-semibold")}
-                  >
-                    <span className={cn("flex size-5 shrink-0 items-center justify-center rounded border", t.done ? "border-success bg-success text-white" : "border-input")}>
-                      {t.done && <Check className="size-3.5" />}
+      <Card>
+        <CardHeader>
+          <CardTitle>장별 원고</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {chapters.length ? (
+            <ul className="flex flex-col gap-3">
+              {chapters.map((c, i) => {
+                const p = pagesOf(c.chars);
+                const goal = goalPages(i);
+                return (
+                  <li key={`${i}-${c.title}`} className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_5.5rem] items-center gap-3 text-sm">
+                    <span className="truncate font-medium" title={c.title}>{c.title}</span>
+                    <span className="h-2.5 overflow-hidden rounded-full bg-secondary">
+                      <span className={cn("block h-full rounded-full", p >= goal ? "bg-success" : "bg-primary")} style={{ width: `${Math.min(100, (p / goal) * 100)}%` }} />
                     </span>
-                    <span className={cn("flex-1", t.done && "text-muted-foreground line-through")}>{t.label}</span>
-                    {i === next && <ArrowRight className="size-4 text-primary" />}
-                  </Link>
-                </li>
-              ))}
+                    <span className="text-right tabular-nums text-muted-foreground">
+                      {p} / {goal}쪽
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>논문 진행 칸반</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ProgressKanban projects={progress} />
-          </CardContent>
-        </Card>
-      </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              아직 원고가 없어요 ·{" "}
+              <Link href="/write?step=outline" className="text-primary underline">
+                목차부터 만들기
+              </Link>
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </>
   );
 }

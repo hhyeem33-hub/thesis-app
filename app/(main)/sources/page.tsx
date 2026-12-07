@@ -20,7 +20,7 @@ export default function SourcesPage({ searchParams }: { searchParams: Promise<{ 
     <div className="flex flex-col gap-6">
       <PageHeader
         title="서가"
-        description="유형·연도·관련도로 골라 보고, 채택·보류·제외를 정해요."
+        description="골라 보고 채택·보류·제외를 정해요."
         action={
           <Suspense fallback={null}>
             <ViewToggle searchParams={searchParams} />

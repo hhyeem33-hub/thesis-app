@@ -18,7 +18,7 @@ export default function FinalPage({ searchParams }: { searchParams: Promise<{ pr
       <div className="print:hidden">
         <PageHeader
           title="⑤ 최종 원고"
-          description="저장한 원고를 학술지·학위논문 양식(A4)으로 봐요. 덜 쓴 곳은 노랗게 보여요."
+          description="저장한 원고를 논문 양식(A4)으로 봐요."
         />
       </div>
       <Suspense fallback={<ProjectsSkeleton />}>

@@ -17,7 +17,7 @@ export default function NewSourcePage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="자료 넣기"
-        description="고른 프로젝트에 자료를 넣어요. 들어온 자료는 바로 AI가 판단해요."
+        description="넣은 자료는 바로 AI가 판단해요."
       />
       <Suspense fallback={<SettingsSkeleton />}>
         <NewSourceContent />

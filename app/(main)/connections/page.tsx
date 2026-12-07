@@ -17,7 +17,7 @@ export default function ConnectionsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="연결 상태"
-        description="옵시디언 · 구글 드라이브 · KCI · AI 연결을 확인해요 (초록 = 연결됨)."
+        description="초록 = 연결됨"
         action={<RefreshButton />}
       />
       <Suspense fallback={<SettingsSkeleton />}>

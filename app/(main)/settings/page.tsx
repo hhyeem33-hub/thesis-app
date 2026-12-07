@@ -17,7 +17,7 @@ export default function SettingsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="경로·키"
-        description="옵시디언·드라이브 폴더 위치와 AI·KCI 키를 넣어요."
+        description="폴더 위치와 AI·KCI 키"
       />
       <Suspense fallback={<SettingsSkeleton />}>
         <SettingsContent />

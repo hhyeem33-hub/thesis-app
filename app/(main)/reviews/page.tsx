@@ -17,7 +17,7 @@ export default function ReviewsPage({ searchParams }: { searchParams: Promise<{ 
     <div className="flex flex-col gap-6">
       <PageHeader
         title="소비자 후기 분석"
-        description="후기 원문만 근거로 AI가 분류하고, 내가 확정한 것만 국가별로 집계해요."
+        description="확정한 후기만 국가별로 집계해요."
       />
       <Suspense fallback={<ProjectsSkeleton />}>
         <Content searchParams={searchParams} />

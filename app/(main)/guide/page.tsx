@@ -81,7 +81,7 @@ export default function GuidePage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="작동 방법"
-        description="자료 수집 → 자료 분석 → AI 집필 → 출력, 한 프로젝트로 논문을 끝까지 써요."
+        description="한 프로젝트로 논문을 끝까지 써요."
       />
       <Card>
         <CardHeader>

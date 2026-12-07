@@ -17,7 +17,7 @@ export default function ResearchPage({ searchParams }: { searchParams: Promise<{
     <div className="flex flex-col gap-6">
       <PageHeader
         title="연구 주제·분량"
-        description="연구 목적·질문·분석 기준과 분량 목표를 적어요. AI 판단·집필이 이 기준을 써요."
+        description="AI 판단·집필의 기준이 돼요."
       />
       <Suspense fallback={<SettingsSkeleton />}>
         <ResearchContent searchParams={searchParams} />

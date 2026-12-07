@@ -11,7 +11,7 @@ import { DECISION_LABEL } from "@/lib/types";
 export default function TimelinePage() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="자료 연표" description="자료를 발행 연도별로 봐요. 막대를 누르면 그 해 자료 목록이 나와요." />
+      <PageHeader title="자료 연표" description="발행 연도별 자료" />
       <Suspense fallback={<ProjectsSkeleton />}>
         <TimelineContent />
       </Suspense>

@@ -21,7 +21,7 @@ export default function ClassifyPage({ searchParams }: { searchParams: Promise<{
     <div className="flex flex-col gap-6">
       <PageHeader
         title="AI 판단·분류"
-        description="연구 설정을 기준으로 AI가 자료마다 관련도 1~5·토픽·근거를 매겨요."
+        description="AI가 자료마다 관련도·토픽·근거를 매겨요."
       />
       <Suspense fallback={<ProjectsSkeleton />}>
         <ClassifyContent searchParams={searchParams} />

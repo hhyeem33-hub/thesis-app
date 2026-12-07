@@ -21,7 +21,7 @@ export function OriginalsScreen({ view, searchParams }: { view: "link" | "list";
     <div className="flex flex-col gap-6">
       <PageHeader
         title={view === "link" ? "원문 PDF 연결" : "받을 원문 목록"}
-        description={view === "link" ? "드라이브의 실제 원문 PDF 를 자료와 짝지어요 (파일은 드라이브에만, 앱에는 연결 정보만)." : "아직 원문이 없는 학술지·학위논문을 KCI·RISS 링크로 받아요."}
+        description={view === "link" ? "드라이브 원문 PDF 를 자료와 짝지어요." : "원문이 없는 논문을 받을 목록이에요."}
       />
       <Suspense fallback={<ProjectsSkeleton />}>
         <Content view={view} searchParams={searchParams} />

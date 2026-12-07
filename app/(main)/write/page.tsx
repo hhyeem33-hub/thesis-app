@@ -19,12 +19,12 @@ import { outlineHeadings } from "@/lib/writing";
 
 type Step = WriteStep | "outline";
 const STEPS: Record<Step, { title: string; note: string }> = {
-  outline: { title: "① 목차", note: "자료 분석을 근거로 AI가 비평 → 내 의견 → AI 수정 → 승인." },
-  abstract: { title: "② 국문초록·주제어", note: "제목·이름과 초록·주제어를 써요. 본문을 근거로 AI 초안을 받을 수 있어요." },
-  chapters: { title: "③ 장별 집필", note: "채택 자료의 원문과 분석 결과만 근거로 장마다 AI 초안을 받아 고쳐 써요." },
-  review: { title: "④ AI 검토", note: "중복 · 계획형 문장 · 근거 없는 주장을 찾아요. 누르면 그 문장으로 가요." },
+  outline: { title: "① 목차", note: "AI 비평 → 내 의견 → AI 수정 → 승인" },
+  abstract: { title: "② 국문초록·주제어", note: "본문을 근거로 AI 초안을 받아요." },
+  chapters: { title: "③ 장별 집필", note: "채택 자료만 근거로 장마다 써요." },
+  review: { title: "④ AI 검토", note: "중복 · 계획형 문장 · 근거 없는 주장" },
   export: { title: "⑥ 출력", note: "PDF · DOCX · HWPX로 내보내요." },
-  feedback: { title: "⑦ 교수님 피드백 반영", note: "피드백을 고칠 목록으로 나누고, 고친 것은 체크해요 (히스토리에 남음)." },
+  feedback: { title: "⑦ 교수님 피드백 반영", note: "고칠 목록으로 나눠 하나씩 반영해요." },
 };
 const stepOf = (s?: string): Step => (s && s in STEPS ? (s as Step) : "chapters");
 

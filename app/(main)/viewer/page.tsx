@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 export default function ViewerPage({ searchParams }: { searchParams: Promise<{ id?: string; q?: string }> }) {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="원문 보기" description="원문 PDF 가 연결된 자료를 골라 바로 읽고, 공유 링크를 만들어요." />
+      <PageHeader title="원문 보기" description="원문 PDF 를 바로 읽고 공유해요." />
       <Suspense fallback={<ProjectsSkeleton />}>
         <Content searchParams={searchParams} />
       </Suspense>

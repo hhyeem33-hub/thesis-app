@@ -10,6 +10,7 @@ import { SidebarAccount, SidebarAccountSkeleton } from "@/components/sidebar-acc
 import { SectionTabs } from "@/components/section-tabs";
 import { SidebarProjectPicker } from "@/components/sidebar-project-picker";
 import { pickProject } from "@/lib/current-project";
+import { getHiddenProjectIds } from "@/lib/hidden-projects";
 import { getProjects } from "@/lib/store";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 
@@ -30,7 +31,10 @@ async function ProjectPicker() {
     return null;
   }
   const current = await pickProject(projects);
-  return <SidebarProjectPicker projects={projects} current={current?.id ?? ""} />;
+  // 숨긴 프로젝트는 빼고 (지금 고른 것이면 그대로 보여 줌)
+  const hidden = await getHiddenProjectIds();
+  const shown = projects.filter((p) => !hidden.has(p.id) || p.id === current?.id);
+  return <SidebarProjectPicker projects={shown} current={current?.id ?? ""} />;
 }
 
 // 사이드바가 있는 앱 화면들. (로그인 전 둘러보기 화면 /welcome 은 이 밖에 있어서 사이드바 없이 보인다)

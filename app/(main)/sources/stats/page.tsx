@@ -25,7 +25,7 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {
 export default function StatsPage() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="자료 현황" description="모은 자료와 AI 분류 결과를 숫자와 그래프로 봐요." />
+      <PageHeader title="자료 현황" description="자료와 AI 분류를 그래프로 봐요." />
       <Suspense fallback={<ProjectsSkeleton />}>
         <StatsContent />
       </Suspense>
