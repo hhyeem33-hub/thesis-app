@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { ArrowRight, Check, ChevronRight, Circle } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Circle, ExternalLink } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
@@ -10,7 +10,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { countChars } from "@/lib/bib";
 import { pickProject } from "@/lib/current-project";
 import { getDoc } from "@/lib/documents";
-import { hasPdf } from "@/lib/pdf-link";
+import { guessRegion } from "@/lib/material-type";
+import { ONLINE } from "@/lib/online";
+import { driveViewUrl, hasPdf } from "@/lib/pdf-link";
 import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
@@ -116,6 +118,42 @@ async function DashboardContent() {
     return t ? Math.max(1, Math.round(t / PAGE_CHARS)) : Math.max(1, Math.round(TARGET_PAGES / Math.max(chapters.length, 1)));
   };
 
+  // 한국 · 중국 자료 비교 (드라이브 폴더의 국내/중국, 없으면 제목 글자로)
+  const region = (s: (typeof mine)[number]) => {
+    const p = s.bib?.pdf?.path ?? s.bib?.category ?? "";
+    return /(^|\/|\s)중국(\/|\s|$)/.test(p) ? "중국" : /(^|\/|\s)국내(\/|\s|$)/.test(p) ? "국내" : guessRegion(s);
+  };
+  const KINDS = [
+    { label: "학위논문", types: ["학위논문"] },
+    { label: "학술지", types: ["학술지논문"] },
+    { label: "보고서", types: ["보고서·통계"] },
+    { label: "기사", types: ["신문기사·웹자료"] },
+  ];
+  const compare = KINDS.map((k) => {
+    const list = active.filter((s) => k.types.includes(s.bib?.materialType ?? ""));
+    return { label: k.label, kr: list.filter((s) => region(s) === "국내").length, cn: list.filter((s) => region(s) === "중국").length };
+  });
+  const compareMax = Math.max(1, ...compare.flatMap((c) => [c.kr, c.cn]));
+
+  // AI 관련도 분포 (1~5등급, 제외한 자료 빼고)
+  const grades = [5, 4, 3, 2, 1].map((g) => ({ g, n: active.filter((s) => s.classification?.relevance === g).length }));
+  const graded = grades.reduce((a, b) => a + b.n, 0);
+  const avg = graded ? grades.reduce((a, b) => a + b.g * b.n, 0) / graded : 0;
+  const gradeMax = Math.max(1, ...grades.map((x) => x.n));
+
+  // 핵심 선행연구 TOP 5: 학술지·학위논문 중 관련도 높은 순 (채택 먼저, 최신 먼저)
+  const top = active
+    .filter((s) => ["학술지논문", "학위논문"].includes(s.bib?.materialType ?? "") && (s.classification?.relevance ?? 0) > 0)
+    .sort(
+      (a, b) =>
+        (b.classification?.relevance ?? 0) - (a.classification?.relevance ?? 0) ||
+        Number(b.classification?.decision?.status === "adopted") - Number(a.classification?.decision?.status === "adopted") ||
+        (b.bib?.year ?? "").localeCompare(a.bib?.year ?? "")
+    )
+    .slice(0, 5);
+  const openHref = (s: (typeof mine)[number]) =>
+    s.bib?.pdf?.driveId ? driveViewUrl(s.bib.pdf.driveId) : !ONLINE && (s.bib?.pdf?.path || s.bib?.originalPdf) ? `/api/sources/pdf/${s.id}` : hasPdf(s) ? `/viewer?id=${s.id}` : null;
+
   return (
     <>
       <PageHeader title="대시보드" description={project.name} />
@@ -152,9 +190,108 @@ async function DashboardContent() {
         <Stat label="원고" value={pages} unit={`/ ${TARGET_PAGES}쪽`} note={`${chars.toLocaleString()}자 · 학술지 기준`} href="/write" />
       </div>
 
-      <Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>한국 · 중국 자료 비교</CardTitle>
+            <CardDescription className="flex gap-3 text-xs">
+              <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-primary" /> 국내</span>
+              <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-gold" /> 중국</span>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {compare.some((c) => c.kr || c.cn) ? (
+              <ul className="flex flex-col gap-3">
+                {compare.map((c) => (
+                  <li key={c.label} className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 text-sm">
+                    <span className="font-medium">{c.label}</span>
+                    <span className="flex flex-col gap-1">
+                      {[
+                        { n: c.kr, cls: "bg-primary", who: "국내" },
+                        { n: c.cn, cls: "bg-gold", who: "중국" },
+                      ].map((x) => (
+                        <span key={x.who} className="flex items-center gap-2" title={`${c.label} ${x.who} ${x.n}개`}>
+                          <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-secondary">
+                            <span className={cn("block h-full rounded-full", x.cls)} style={{ width: `${(x.n / compareMax) * 100}%` }} />
+                          </span>
+                          <span className="w-8 text-right text-xs tabular-nums text-muted-foreground">{x.n}</span>
+                        </span>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">아직 없음</p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>AI 관련도 분포</CardTitle>
+            <CardDescription className="text-xs">
+              {graded ? <>평균 <b className="text-foreground tabular-nums">{avg.toFixed(1)}</b>등급 · 판단 {graded}개</> : "AI 판단 전"}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {graded ? (
+              <ul className="flex flex-col gap-2.5">
+                {grades.map((x) => (
+                  <li key={x.g} className="grid grid-cols-[3rem_minmax(0,1fr)_2.5rem] items-center gap-3 text-sm">
+                    <span className="font-medium tabular-nums">{x.g}등급</span>
+                    <span className="h-2.5 overflow-hidden rounded-full bg-secondary">
+                      <span className={cn("block h-full rounded-full", x.g >= 4 ? "bg-primary" : x.g === 3 ? "bg-gold" : "bg-muted-foreground/40")} style={{ width: `${(x.n / gradeMax) * 100}%` }} />
+                    </span>
+                    <span className="text-right text-xs tabular-nums text-muted-foreground">{x.n}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">아직 없음</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>핵심 선행연구 TOP 5</CardTitle>
+            <CardDescription className="text-xs">학술지·학위논문 중 AI 관련도 높은 순</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {top.length ? (
+              <ol className="flex flex-col divide-y">
+                {top.map((s, i) => {
+                  const href = openHref(s);
+                  return (
+                    <li key={s.id} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-primary">{i + 1}</span>
+                      <Link href={`/sources/${s.id}`} className="min-w-0 flex-1 hover:underline">
+                        <span className="line-clamp-2 text-sm font-medium">{s.title}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[s.bib?.authors || "저자 미상", s.bib?.year || "연도 미상"].join(" · ")} · 관련도 {s.classification?.relevance}
+                        </span>
+                      </Link>
+                      {href ? (
+                        <a href={href} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-accent">
+                          원문 열기 <ExternalLink className="size-3" />
+                        </a>
+                      ) : (
+                        <span className="shrink-0 px-2 py-1 text-xs text-muted-foreground">원문 없음</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <p className="text-sm text-muted-foreground">아직 없음</p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
         <CardHeader>
-          <CardTitle>장별 원고</CardTitle>
+          <CardTitle>장별 원고 진행</CardTitle>
         </CardHeader>
         <CardContent>
           {chapters.length ? (
@@ -163,7 +300,7 @@ async function DashboardContent() {
                 const p = pagesOf(c.chars);
                 const goal = goalPages(i);
                 return (
-                  <li key={`${i}-${c.title}`} className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_5.5rem] items-center gap-3 text-sm">
+                  <li key={`${i}-${c.title}`} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5rem] items-center gap-3 text-sm">
                     <span className="truncate font-medium" title={c.title}>{c.title}</span>
                     <span className="h-2.5 overflow-hidden rounded-full bg-secondary">
                       <span className={cn("block h-full rounded-full", p >= goal ? "bg-success" : "bg-primary")} style={{ width: `${Math.min(100, (p / goal) * 100)}%` }} />
@@ -185,6 +322,7 @@ async function DashboardContent() {
           )}
         </CardContent>
       </Card>
+      </div>
     </>
   );
 }
