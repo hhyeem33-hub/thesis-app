@@ -1,7 +1,7 @@
 import { matchTopic, writeChapter, type ChapterSourceInput } from "./ai";
 import { footnoteCitation, newFootnoteId } from "./bib";
 import { researchBasis } from "./research";
-import { getSources } from "./sources";
+import { getSourceContents, getSources } from "./sources";
 import type { Footnote, Source } from "./types";
 
 // 장별 AI 초안: 연구자가 '채택'한 자료만 근거로, 문장마다 근거 자료를 각주([^id])로 단다.
@@ -59,6 +59,8 @@ export async function draftChapter(projectId: string, chapter: string): Promise<
   const picked = [...adopted]
     .sort((a, b) => Number(forThis(b)) - Number(forThis(a)) || (b.classification?.relevance ?? 0) - (a.classification?.relevance ?? 0))
     .slice(0, MAX_SOURCES);
+  // 본문은 고른 자료만 읽는다 (목록에는 본문이 없음)
+  const contents = await getSourceContents(picked.map((s) => s.id));
   const byKey = new Map<string, Source>();
   const inputs: ChapterSourceInput[] = picked.map((s, i) => {
     const key = `S${i + 1}`;
@@ -68,7 +70,7 @@ export async function draftChapter(projectId: string, chapter: string): Promise<
       title: s.title,
       meta: meta(s),
       summary: s.classification?.summary ?? "",
-      excerpt: s.content.slice(0, EXCERPT_CHARS),
+      excerpt: (contents.get(s.id) ?? "").slice(0, EXCERPT_CHARS),
       topic: topicOf(s),
       analysis: [
         s.classification?.decision?.finalKeywords?.length ? `키워드 ${s.classification.decision.finalKeywords.join(", ")}` : s.classification?.keywords?.length ? `키워드 ${s.classification.keywords.join(", ")}` : "",

@@ -102,6 +102,9 @@ function withStatus(c: Classification | null | undefined, status: DecisionStatus
 
 const checkClass = "size-4 cursor-pointer accent-[var(--primary)]";
 
+/** 처음에 그리는 줄 수 */
+const ROWS = 100;
+
 const selectClass = "h-8 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export function SourcesList({ sources, hasKey, currentProjectId }: { sources: SourceListItem[]; hasKey: boolean; currentProjectId?: string }) {
@@ -276,7 +279,12 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
     return () => window.removeEventListener("beforeunload", warn);
   }, [pending]);
 
-  const shownIds = shown.map((s) => s.id);
+  // 한 번에 100줄만 그린다 (자료가 수백 개면 화면이 무거워짐). 거르기가 바뀌면 다시 100줄부터
+  const sig = [query, filter, kind, scope, mtype, year, grade].join("|");
+  const [lim, setLim] = useState({ sig, n: ROWS });
+  const limit = lim.sig === sig ? lim.n : ROWS;
+  const visible = shown.slice(0, limit);
+  const shownIds = visible.map((s) => s.id);
   const allShownSelected = shownIds.length > 0 && shownIds.every((id) => selected.has(id));
   const toggleOne = (id: string) =>
     setSelected((prev) => {
@@ -451,7 +459,7 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
             </TableRow>
           </TableHeader>
           <TableBody className="reveal-list">
-            {shown.map((s) => {
+            {visible.map((s) => {
               const topic = topicOf(s.classification);
               const status = s.classification?.decision?.status ?? null;
               const k = kinds.get(s.id)!;
@@ -542,6 +550,11 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
           </TableBody>
         </Table>
       </div>
+      {shown.length > visible.length && (
+        <Button variant="outline" size="sm" className="mx-auto" onClick={() => setLim({ sig, n: limit + ROWS })}>
+          {Math.min(ROWS, shown.length - visible.length)}개 더 보기 (남은 {shown.length - visible.length}개)
+        </Button>
+      )}
 
       <Dialog open={autoOpen} onOpenChange={setAutoOpen}>
         <DialogContent>

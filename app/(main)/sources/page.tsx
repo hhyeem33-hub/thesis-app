@@ -40,11 +40,11 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<{ view?:
   }
   const [sources, projects, keyStatus, current] = data;
   const names = new Map(projects.map((p) => [p.id, p.name]));
-  // 본문 전체 대신 검색용 앞부분만 화면으로 보낸다
-  const items: SourceListItem[] = sources.map(({ content, ...s }) => ({
+  // 목록에는 본문이 없다(빠르게). 검색은 제목·출처·AI 요약·토픽·키워드로
+  const items: SourceListItem[] = sources.map((s) => ({
     ...s,
     projectName: s.projectId ? (names.get(s.projectId) ?? null) : null,
-    excerpt: content.slice(0, 600),
+    excerpt: "",
   }));
   if (view === "kanban")
     return (

@@ -3,6 +3,7 @@ import path from "path";
 import {
   dbCountDrafts,
   dbGetClassifications,
+  dbGetContents,
   dbSetClassifications,
   dbGetResearch,
   dbGetSource,
@@ -35,16 +36,31 @@ async function writeJson(file: string, data: unknown) {
   await fs.writeFile(file, JSON.stringify(data, null, 2) + "\n", "utf8");
 }
 
-/** 최근 수정한 순서 */
-export async function getSources(): Promise<Source[]> {
-  if (ONLINE) return dbGetSources();
-  const list = (await readJson<Source[]>(SOURCES_FILE)) ?? [];
-  return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+async function readAllSources(): Promise<Source[]> {
+  return (await readJson<Source[]>(SOURCES_FILE)) ?? [];
 }
 
+/**
+ * 자료 목록 (최근 수정한 순서). ⚠️ 본문(content)은 "" — 화면마다 PDF 글자(수 MB)를 읽으면 느려서.
+ * 본문이 필요하면 getSource(하나) 또는 getSourceContents(여러 개).
+ */
+export async function getSources(): Promise<Source[]> {
+  if (ONLINE) return dbGetSources();
+  const list = await readAllSources();
+  return list.map((s) => ({ ...s, content: "" })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** 자료 하나 (본문 포함) */
 export async function getSource(id: string): Promise<Source | null> {
   if (ONLINE) return dbGetSource(id);
-  return (await getSources()).find((s) => s.id === id) ?? null;
+  return (await readAllSources()).find((s) => s.id === id) ?? null;
+}
+
+/** 여러 자료의 본문만 (AI 가 쓸 때) */
+export async function getSourceContents(ids: string[]): Promise<Map<string, string>> {
+  if (ONLINE) return dbGetContents(ids);
+  const want = new Set(ids);
+  return new Map((await readAllSources()).filter((s) => want.has(s.id)).map((s) => [s.id, s.content]));
 }
 
 /** 내 컴퓨터 파일 저장을 한 번에 하나씩 (AI 판단을 4개씩 동시에 해도 서로 덮어쓰지 않게) */
@@ -56,7 +72,8 @@ export async function saveSource(source: Source) {
   const run = saveQueue.then(async () => {
     const list = (await readJson<Source[]>(SOURCES_FILE)) ?? [];
     const i = list.findIndex((s) => s.id === source.id);
-    if (i >= 0) list[i] = source;
+    // 본문이 비어 오면(목록에서 읽은 자료) 원래 본문을 지키기
+    if (i >= 0) list[i] = source.content ? source : { ...source, content: list[i].content };
     else list.push(source);
     // 임시 파일에 다 쓴 뒤 바꿔 끼운다 (쓰는 도중에 읽어도 깨진 파일을 보지 않게)
     const tmp = `${SOURCES_FILE}.${process.pid}.tmp`;

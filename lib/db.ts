@@ -159,6 +159,10 @@ const fromSource = (s: Source) => ({
   bib: s.bib ?? null,
 });
 
+/** 목록용 칸 (본문 content 빼고 — PDF 글자가 수 MB 라 화면마다 읽으면 느려짐) */
+const LIST_COLS = "id, project_id, title, type, origin, created_at, updated_at, classification, bib";
+
+/** 자료 목록 — 본문(content)은 "" 로 비어 있다. 본문이 필요하면 dbGetContents */
 export async function dbGetSources(): Promise<Source[]> {
   const uid = await requireUserId();
   const rows: SourceRecord[] = [];
@@ -166,15 +170,27 @@ export async function dbGetSources(): Promise<Source[]> {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db()
       .from("sources")
-      .select("*")
+      .select(LIST_COLS)
       .eq("user_id", uid)
       .order("updated_at", { ascending: false })
       .range(from, from + 999);
     check(error);
-    rows.push(...(data as SourceRecord[]));
+    rows.push(...(data as unknown as SourceRecord[]).map((r) => ({ ...r, content: "" })));
     if ((data?.length ?? 0) < 1000) break;
   }
   return rows.map(toSource);
+}
+
+/** 고른 자료의 본문만 (AI 가 쓸 때). max = 자료마다 앞에서 몇 글자까지 */
+export async function dbGetContents(ids: string[]): Promise<Map<string, string>> {
+  const uid = await requireUserId();
+  const out = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 50) {
+    const { data, error } = await db().from("sources").select("id, content").eq("user_id", uid).in("id", ids.slice(i, i + 50));
+    check(error);
+    for (const r of data as { id: string; content: string }[]) out.set(r.id, r.content ?? "");
+  }
+  return out;
 }
 
 export async function dbGetSource(id: string): Promise<Source | null> {
@@ -192,7 +208,13 @@ export async function dbSaveSource(s: Source) {
   check(rErr);
   if (existing) {
     if (existing.user_id !== uid) throw new Error("이 자료를 고칠 수 없어요.");
-    const { error } = await db().from("sources").update(fromSource(s)).eq("id", s.id).eq("user_id", uid);
+    // 본문이 비어 오면(목록에서 읽은 자료) 본문은 건드리지 않는다 — 실수로 PDF 글자를 지우지 않게
+    const { content, ...rest } = fromSource(s);
+    const { error } = await db()
+      .from("sources")
+      .update(content ? { ...rest, content } : rest)
+      .eq("id", s.id)
+      .eq("user_id", uid);
     check(error);
   } else {
     const { error } = await db().from("sources").insert({ ...fromSource(s), user_id: uid });
