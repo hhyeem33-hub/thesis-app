@@ -1,15 +1,16 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Ban, Check, FilePlus2, Library, Pause, Search } from "lucide-react";
+import { Ban, Check, CheckCheck, FilePlus2, Library, Loader2, Pause, Search, X } from "lucide-react";
 import { toast } from "sonner";
-import { decideSource } from "@/app/source-actions";
+import { decideSources } from "@/app/source-actions";
 import { BulkClassify } from "@/components/bulk-classify";
 import { GradeBadge } from "@/components/grade-badge";
 import { Hint } from "@/components/hint";
 import { SourceReviewDialog } from "@/components/source-review-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MATERIAL_TYPES, materialTypeOf } from "@/lib/material-type";
@@ -92,6 +93,15 @@ const DECIDE_BUTTONS = [
   { st: "excluded" as const, icon: Ban, on: "bg-muted-foreground text-background hover:bg-muted-foreground/90" },
 ];
 
+/** 화면에 바로 보일 결정 (AI 판단이 없으면 빈 판단에 붙임) — 진짜 저장 결과가 오면 그걸로 바꿈 */
+function withStatus(c: Classification | null | undefined, status: DecisionStatus | null, at: string): Classification {
+  const base: Classification = c ?? { para: "resources", relevance: 0, summary: "", classifiedAt: "" };
+  const prev = base.decision ?? { status: null, finalTopic: "", finalKeywords: [], note: "", decidedAt: "" };
+  return { ...base, decision: { ...prev, status, decidedAt: at } };
+}
+
+const checkClass = "size-4 cursor-pointer accent-[var(--primary)]";
+
 const selectClass = "h-8 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export function SourcesList({ sources, hasKey, currentProjectId }: { sources: SourceListItem[]; hasKey: boolean; currentProjectId?: string }) {
@@ -105,8 +115,10 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
   const [year, setYear] = useState("");
   const [grade, setGrade] = useState(0);
   const [reviewId, setReviewId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pending, setPending] = useState(0);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const seq = useRef(new Map<string, number>());
 
   const kinds = useMemo(() => new Map(items.map((s) => [s.id, kindOf(s)])), [items]);
 
@@ -152,23 +164,100 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
   const patch = (id: string, classification: Classification) =>
     setItems((list) => list.map((s) => (s.id === id ? { ...s, classification } : s)));
 
+  /**
+   * 누르면 화면 색부터 바로 바꾸고(낙관적 표시), 저장은 뒤에서 한다.
+   * 저장에 실패하면 원래대로 되돌리고 ‘저장 실패’ 알림. 같은 자료를 그사이 또 눌렀으면 마지막 것만 반영.
+   */
+  async function save(ids: string[], status: DecisionStatus | null, what: string) {
+    const idSet = new Set(ids);
+    const before = new Map(items.filter((s) => idSet.has(s.id)).map((s) => [s.id, s.classification]));
+    const mine = new Map(ids.map((id) => [id, (seq.current.get(id) ?? 0) + 1]));
+    for (const [id, n] of mine) seq.current.set(id, n);
+    const latest = (id: string) => mine.has(id) && seq.current.get(id) === mine.get(id);
+    const at = new Date().toISOString();
+    setItems((list) => list.map((s) => (idSet.has(s.id) ? { ...s, classification: withStatus(s.classification, status, at) } : s)));
+    setPending((n) => n + 1);
+    let r: Awaited<ReturnType<typeof decideSources>>;
+    try {
+      r = await decideSources(ids, status, what);
+    } catch {
+      r = { ok: false, error: "서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요." };
+    }
+    setPending((n) => n - 1);
+    if (!r.ok) {
+      setItems((list) => list.map((s) => (latest(s.id) && before.has(s.id) ? { ...s, classification: before.get(s.id) ?? null } : s)));
+      toast.error("저장 실패", { description: `${r.error} · 원래대로 되돌렸어요. 다시 눌러 주세요.` });
+      return false;
+    }
+    const saved = r.saved ?? {};
+    setItems((list) => list.map((s) => (saved[s.id] && latest(s.id) ? { ...s, classification: saved[s.id] } : s)));
+    return true;
+  }
+
   function decide(s: SourceListItem, status: DecisionStatus) {
     const next = s.classification?.decision?.status === status ? null : status; // 같은 버튼 다시 누르면 취소
-    setBusyId(s.id);
-    startTransition(async () => {
-      const r = await decideSource(
-        s.id,
-        { status: next },
-        next ? `${DECISION_LABEL[next]}(으)로 확정` : `${DECISION_LABEL[status]} 취소`
-      );
-      setBusyId(null);
-      if (!r.ok || !r.classification) {
-        toast.error("바꾸지 못했어요", { description: r.ok ? undefined : r.error });
-        return;
-      }
-      patch(s.id, r.classification);
-    });
+    void save([s.id], next, next ? `${DECISION_LABEL[next]}(으)로 확정` : `${DECISION_LABEL[status]} 취소`);
   }
+
+  async function decideSelected(status: DecisionStatus | null) {
+    const ids = [...selected];
+    if (!ids.length) return;
+    const label = status ? DECISION_LABEL[status] : "미정";
+    if (await save(ids, status, `여러 개 한꺼번에 ‘${label}’(으)로`)) {
+      setSelected(new Set());
+      toast.success(`${ids.length}개를 ‘${label}’(으)로 저장했어요`);
+    }
+  }
+
+  // ‘관련도 4등급 이상 학술지·학위논문 모두 채택’ 대상: 지금 범위(이 프로젝트/전체)에서 아직 미정인 것만
+  const autoPick = useMemo(() => {
+    const pool = items.filter(
+      (s) =>
+        (scope !== "project" || s.projectId === currentProjectId) &&
+        ["학술지논문", "학위논문"].includes(materialTypeOf(s) ?? "") &&
+        (s.classification?.relevance ?? 0) >= 4
+    );
+    const st = (s: SourceListItem) => s.classification?.decision?.status ?? null;
+    return {
+      ids: pool.filter((s) => !st(s)).map((s) => s.id),
+      adopted: pool.filter((s) => st(s) === "adopted").length,
+      kept: pool.filter((s) => st(s) === "held" || st(s) === "excluded").length,
+    };
+  }, [items, scope, currentProjectId]);
+
+  async function autoAdopt() {
+    const ids = autoPick.ids;
+    setAutoOpen(false);
+    if (await save(ids, "adopted", "관련도 4등급 이상 학술지·학위논문 모두 채택"))
+      toast.success(`${ids.length}개를 채택했어요`);
+  }
+
+  // 저장 중에 창을 닫거나 새로고침하면 경고
+  useEffect(() => {
+    if (!pending) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending]);
+
+  const shownIds = shown.map((s) => s.id);
+  const allShownSelected = shownIds.length > 0 && shownIds.every((id) => selected.has(id));
+  const toggleOne = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleShown = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of shownIds) {
+        if (allShownSelected) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
 
   if (sources.length === 0) {
     return (
@@ -256,16 +345,53 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
             </option>
           ))}
         </select>
+        <Button size="sm" variant="outline" className="ml-auto" onClick={() => setAutoOpen(true)}>
+          <CheckCheck />
+          관련도 4등급 이상 학술지·학위논문 모두 채택
+        </Button>
       </div>
 
+      {/* 여러 개 골랐을 때: 한꺼번에 채택·보류·제외 */}
+      {selected.size > 0 && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-card px-3 py-2 shadow-sm">
+          <span className="text-sm font-medium tabular-nums">{selected.size}개 선택</span>
+          <Button size="sm" className="bg-success text-white hover:bg-success/90" onClick={() => decideSelected("adopted")}>
+            <Check />
+            채택
+          </Button>
+          <Button size="sm" className="bg-gold text-white hover:bg-gold/90" onClick={() => decideSelected("held")}>
+            <Pause />
+            보류
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => decideSelected("excluded")}>
+            <Ban />
+            제외
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => decideSelected(null)}>
+            미정으로
+          </Button>
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSelected(new Set())}>
+            <X />
+            선택 해제
+          </Button>
+        </div>
+      )}
+
       <p className="text-xs text-muted-foreground">
-        {shown.length}개 보임 (전체 {items.length}개) · 줄을 누르면 자세히 볼 수 있어요 · 등급 색: <GradeBadge grade={5} />{" "}
+        {pending > 0 && (
+          <span className="mr-2 inline-flex items-center gap-1 text-primary">
+            <Loader2 className="size-3 animate-spin" />
+            저장 중…
+          </span>
+        )}
+        {shown.length}개 보임 (전체 {items.length}개) · 줄을 누르면 자세히, 왼쪽 칸을 체크하면 여러 개 한꺼번에 · 등급 색: <GradeBadge grade={5} />{" "}
         <GradeBadge grade={4} /> <GradeBadge grade={3} /> <GradeBadge grade={2} /> <GradeBadge grade={1} />
       </p>
 
       <div className="overflow-hidden rounded-xl border bg-card">
         <Table className="table-fixed">
           <colgroup>
+            <col className="w-11" />
             <col />
             <col className="w-24" />
             <col className="w-40" />
@@ -273,7 +399,16 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
           </colgroup>
           <TableHeader>
             <TableRow className="bg-secondary/50 hover:bg-secondary/50">
-              <TableHead className="pl-5">제목</TableHead>
+              <TableHead className="pl-4">
+                <input
+                  type="checkbox"
+                  className={checkClass}
+                  checked={allShownSelected}
+                  onChange={toggleShown}
+                  aria-label="보이는 자료 모두 고르기"
+                />
+              </TableHead>
+              <TableHead className="pl-1">제목</TableHead>
               <TableHead>관련도</TableHead>
               <TableHead>토픽</TableHead>
               <TableHead className="pr-5 text-center">확정</TableHead>
@@ -296,10 +431,21 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
                   }}
                   className={cn(
                     "cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/60 focus-visible:bg-secondary/60 focus-visible:outline-none",
-                    status === "excluded" && "opacity-60"
+                    status === "excluded" && "opacity-60",
+                    selected.has(s.id) && "bg-primary/5"
                   )}
                 >
-                  <TableCell className="py-3.5 pl-5 whitespace-normal">
+                  <TableCell className="py-3.5 pl-4" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      className={checkClass}
+                      checked={selected.has(s.id)}
+                      onChange={() => toggleOne(s.id)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      aria-label={`${title} 고르기`}
+                    />
+                  </TableCell>
+                  <TableCell className="py-3.5 pl-1 whitespace-normal">
                     <p className="line-clamp-2 leading-snug font-medium break-keep" title={s.title}>
                       {title}
                     </p>
@@ -335,7 +481,6 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
                             type="button"
                             aria-label={DECISION_LABEL[st]}
                             aria-pressed={status === st}
-                            disabled={busyId === s.id}
                             onClick={() => decide(s, st)}
                             className={cn(
                               "flex size-7 items-center justify-center rounded-full transition-colors disabled:opacity-50",
@@ -353,7 +498,7 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
             })}
             {shown.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                   조건에 맞는 자료가 없어요.
                 </TableCell>
               </TableRow>
@@ -361,6 +506,36 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
           </TableBody>
         </Table>
       </div>
+
+      <Dialog open={autoOpen} onOpenChange={setAutoOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>관련도 4등급 이상 학술지·학위논문 모두 채택</DialogTitle>
+            <DialogDescription>
+              {scope === "project" ? "이 프로젝트" : "모든 프로젝트"}에서 아직 <b>미정</b>인 자료만 채택으로 바꿔요.
+            </DialogDescription>
+          </DialogHeader>
+          {autoPick.ids.length > 0 ? (
+            <p className="text-sm">
+              <b className="text-lg tabular-nums">{autoPick.ids.length}개</b>를 채택할까요?
+            </p>
+          ) : (
+            <p className="text-sm">채택할 미정 자료가 없어요.</p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            이미 채택 {autoPick.adopted}개 · 보류·제외로 정한 {autoPick.kept}개는 그대로 둬요. 나중에 하나씩 다시 바꿀 수 있어요.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAutoOpen(false)}>
+              취소
+            </Button>
+            <Button className="bg-success text-white hover:bg-success/90" disabled={!autoPick.ids.length} onClick={autoAdopt}>
+              <Check />
+              {autoPick.ids.length}개 채택
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <SourceReviewDialog
         sourceId={reviewId}

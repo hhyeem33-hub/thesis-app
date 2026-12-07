@@ -2,6 +2,8 @@ import { promises as fs } from "fs";
 import path from "path";
 import {
   dbCountDrafts,
+  dbGetClassifications,
+  dbSetClassifications,
   dbGetResearch,
   dbGetSource,
   dbGetSources,
@@ -11,7 +13,7 @@ import {
 } from "./db";
 import { countAiDocs } from "./folders";
 import { getProjects } from "./store";
-import type { Research, Source } from "./types";
+import type { Classification, Research, Source } from "./types";
 
 // 자료·연구 설정 저장소: 온라인은 슈파베이스, 내 컴퓨터는 data/sources.json · data/research.json
 
@@ -71,6 +73,56 @@ export async function saveSource(source: Source) {
   });
   saveQueue = run.catch(() => {});
   return run;
+}
+
+/**
+ * 여러 자료의 판단(classification)만 한 번에 바꾼다. 본문은 읽거나 다시 쓰지 않는다.
+ * change 가 null 을 돌려주면 그 자료는 그대로 둔다. 바뀐 자료의 새 판단을 돌려준다.
+ */
+export async function updateClassifications(
+  ids: string[],
+  change: (c: Classification | null) => Classification | null
+): Promise<Map<string, Classification>> {
+  const now = new Date().toISOString();
+  const done = new Map<string, Classification>();
+  if (ONLINE) {
+    const current = await dbGetClassifications(ids);
+    const rows: { id: string; classification: Classification; updatedAt: string }[] = [];
+    for (const id of ids) {
+      if (!current.has(id)) continue; // 내 자료가 아니거나 없음
+      const next = change(current.get(id) ?? null);
+      if (next) rows.push({ id, classification: next, updatedAt: now });
+    }
+    await dbSetClassifications(rows);
+    for (const r of rows) done.set(r.id, r.classification);
+    return done;
+  }
+  const run = saveQueue.then(async () => {
+    const list = (await readJson<Source[]>(SOURCES_FILE)) ?? [];
+    const want = new Set(ids);
+    for (const s of list) {
+      if (!want.has(s.id)) continue;
+      const next = change(s.classification ?? null);
+      if (!next) continue;
+      s.classification = next;
+      s.updatedAt = now;
+      done.set(s.id, next);
+    }
+    if (!done.size) return;
+    const tmp = `${SOURCES_FILE}.${process.pid}.tmp`;
+    const text = JSON.stringify(list, null, 2) + "\n";
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(tmp, text, "utf8");
+    try {
+      await fs.rename(tmp, SOURCES_FILE);
+    } catch {
+      await fs.writeFile(SOURCES_FILE, text, "utf8");
+      await fs.rm(tmp, { force: true });
+    }
+  });
+  saveQueue = run.catch(() => {});
+  await run;
+  return done;
 }
 
 export async function getResearch(): Promise<Research> {

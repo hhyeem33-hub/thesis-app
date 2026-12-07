@@ -200,6 +200,43 @@ export async function dbSaveSource(s: Source) {
   }
 }
 
+/** 판단(classification)만 읽기 — 본문(PDF 글자)은 받지 않아 빠르다 */
+export async function dbGetClassifications(ids: string[]): Promise<Map<string, Classification | null>> {
+  const uid = await requireUserId();
+  const out = new Map<string, Classification | null>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db()
+      .from("sources")
+      .select("id, classification")
+      .eq("user_id", uid)
+      .in("id", ids.slice(i, i + 200));
+    check(error);
+    for (const r of data as { id: string; classification: Classification | null }[]) out.set(r.id, r.classification);
+  }
+  return out;
+}
+
+/** 판단(classification)·수정 시각만 저장 — 본문은 다시 보내지 않는다 (내 자료만) */
+export async function dbSetClassifications(rows: { id: string; classification: Classification; updatedAt: string }[]) {
+  const uid = await requireWriter();
+  for (let i = 0; i < rows.length; i += 10) {
+    const results = await Promise.all(
+      rows.slice(i, i + 10).map((r) =>
+        db()
+          .from("sources")
+          .update({ classification: r.classification, updated_at: r.updatedAt })
+          .eq("id", r.id)
+          .eq("user_id", uid)
+          .select("id")
+      )
+    );
+    for (const { data, error } of results) {
+      check(error);
+      if (!data?.length) throw new Error("저장할 자료를 찾지 못했어요.");
+    }
+  }
+}
+
 /** 공통 연구 설정 — 사람마다 user_settings.research 에 */
 export async function dbGetResearch(): Promise<Research | null> {
   const uid = await requireUserId();

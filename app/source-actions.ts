@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { aiErrorMessage, classifySource, extractBib, getAiKeyStatus, type BibSuggestion } from "@/lib/ai";
 import { ONLINE } from "@/lib/online";
 import { ruleClassify } from "@/lib/rule-classify";
-import { getSource, getSources, saveResearch, saveSource } from "@/lib/sources";
+import { getSource, getSources, saveResearch, saveSource, updateClassifications } from "@/lib/sources";
 import { getProjects, getSettings } from "@/lib/store";
 import { execFile } from "child_process";
 import { promises as fs } from "fs";
@@ -147,34 +147,64 @@ export async function classifyPending(): Promise<ActionResult & { done?: number;
   return { ok: true, done, left: pending.length - done };
 }
 
-/** 연구자 확정 분류 바꾸기 */
+type DecisionPatch = Partial<Pick<Decision, "status" | "finalTopic" | "finalKeywords" | "note">>;
+
+/** 판단에 연구자 결정을 덧붙인다 (+ 기록 한 줄) */
+function applyDecision(c: Classification | null, patch: DecisionPatch, what: string): Classification {
+  const base = c ?? blankClassification();
+  const prev: Decision = base.decision ?? { status: null, finalTopic: "", finalKeywords: [], note: "", decidedAt: "" };
+  const decision: Decision = {
+    ...prev,
+    ...patch,
+    finalTopic: (patch.finalTopic ?? prev.finalTopic).trim().slice(0, 40),
+    finalKeywords: (patch.finalKeywords ?? prev.finalKeywords).map((k) => k.trim()).filter(Boolean).slice(0, 12),
+    note: (patch.note ?? prev.note).slice(0, 3000),
+    decidedAt: new Date().toISOString(),
+  };
+  return withLog({ ...base, decision }, "연구자", what);
+}
+
+// 결정 저장은 판단 칸만 바꾸고(본문 PDF 글자는 다시 읽거나 쓰지 않음), 화면 전체를 다시 그리지 않는다.
+// (예전에는 누를 때마다 서가 전체 — 자료 본문 수 MB — 를 다시 읽어서 느렸고, 여러 번 누르면 줄을 서서
+//  기다리다 새로고침하면 저장이 안 된 채로 사라졌다.) 서가·대시보드는 열 때마다 새로 읽으므로 그대로 맞다.
+
+/** 연구자 확정 분류 바꾸기 (자료 하나) */
 export async function decideSource(
   id: string,
-  patch: Partial<Pick<Decision, "status" | "finalTopic" | "finalKeywords" | "note">>,
+  patch: DecisionPatch,
   what: string
 ): Promise<ActionResult & { classification?: Classification }> {
   // 둘러보기 모드에서는 바꾸거나 비용이 드는 일을 막는다
   const blocked = await guestBlock();
   if (blocked) return blocked;
+  if (patch.status !== undefined && patch.status !== null && !DECISIONS.includes(patch.status))
+    return { ok: false, error: "잘못된 상태예요." };
   try {
-    const source = await getSource(id);
-    if (!source) return { ok: false, error: "자료를 찾을 수 없어요." };
-    const c = source.classification ?? blankClassification();
-    const prev: Decision = c.decision ?? { status: null, finalTopic: "", finalKeywords: [], note: "", decidedAt: "" };
-    if (patch.status !== undefined && patch.status !== null && !DECISIONS.includes(patch.status))
-      return { ok: false, error: "잘못된 상태예요." };
-    const decision: Decision = {
-      ...prev,
-      ...patch,
-      finalTopic: (patch.finalTopic ?? prev.finalTopic).trim().slice(0, 40),
-      finalKeywords: (patch.finalKeywords ?? prev.finalKeywords).map((k) => k.trim()).filter(Boolean).slice(0, 12),
-      note: (patch.note ?? prev.note).slice(0, 3000),
-      decidedAt: new Date().toISOString(),
-    };
-    const next = withLog({ ...c, decision }, "연구자", what);
-    await saveSource({ ...source, updatedAt: decision.decidedAt, classification: next });
-    refresh(id);
+    const done = await updateClassifications([id], (c) => applyDecision(c, patch, what));
+    const next = done.get(id);
+    if (!next) return { ok: false, error: "자료를 찾을 수 없어요." };
     return { ok: true, classification: next };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** 여러 자료를 한 번에 채택·보류·제외 (status null = 미정으로) */
+export async function decideSources(
+  ids: string[],
+  status: Decision["status"],
+  what: string
+): Promise<ActionResult & { saved?: Record<string, Classification> }> {
+  const blocked = await guestBlock();
+  if (blocked) return blocked;
+  if (status !== null && !DECISIONS.includes(status)) return { ok: false, error: "잘못된 상태예요." };
+  const list = [...new Set(ids.filter((x) => typeof x === "string" && x))].slice(0, 2000);
+  if (!list.length) return { ok: false, error: "고른 자료가 없어요." };
+  try {
+    const done = await updateClassifications(list, (c) =>
+      (c?.decision?.status ?? null) === status ? null : applyDecision(c, { status }, what.slice(0, 200))
+    );
+    return { ok: true, saved: Object.fromEntries(done) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
