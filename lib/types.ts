@@ -242,7 +242,8 @@ export type FeedbackItem = {
 
 export const DOC_KINDS = ["thesis", "journal", "report"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
-export type DocPlan = { kind: DocKind; chapters: number; targets: number[] };
+/** 분량 설정: 글 종류 · 장 수 · 장별 목표 글자 수 · (있으면) 전체 목표 쪽수(초록·목차·참고문헌 포함) */
+export type DocPlan = { kind: DocKind; chapters: number; targets: number[]; pages?: number };
 
 export type DocVersion = {
   id: string;

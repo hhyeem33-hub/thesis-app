@@ -17,7 +17,7 @@ import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { chapterChars, PAGE_CHARS, pagesOf, TARGET_PAGES } from "@/lib/writing";
+import { chapterChars, DOC_KIND_LABEL, goalPagesOf, pageCharsOf, pagesOf } from "@/lib/writing";
 
 export default function DashboardPage() {
   return (
@@ -80,7 +80,11 @@ async function DashboardContent() {
   const adopted = mine.filter((s) => s.classification?.decision?.status === "adopted");
   const adoptedNoPdf = adopted.filter((s) => !hasPdf(s)).length;
   const chars = countChars(doc?.body ?? "");
-  const pages = pagesOf(chars);
+  const kind = doc?.plan?.kind;
+  const pages = pagesOf(chars, kind);
+  const TARGET_PAGES = goalPagesOf(doc?.plan); // 분량 설정의 목표 쪽수 (없으면 20쪽)
+  // 본문 목표 쪽수 = 장별 목표의 합 (초록·목차·참고문헌 빼고). 장별 목표가 없으면 전체 목표
+  const bodyGoal = doc?.plan?.targets?.length ? Math.round(doc.plan.targets.reduce((a, b) => a + b, 0) / pageCharsOf(kind)) : TARGET_PAGES;
   const needs = (doc?.body.match(/\[보완 필요\]/g) ?? []).length;
   const feedbackLeft = (doc?.feedback ?? []).filter((f) => !f.doneAt).length;
 
@@ -88,7 +92,7 @@ async function DashboardContent() {
   const flow = [
     { title: "자료 수집", href: "/sources/new", done: mine.length >= 10, note: `자료 ${mine.length}개` },
     { title: "자료 분석", href: "/sources", done: mine.length > 0 && decided === mine.length, note: `분석 완료 ${decided}/${mine.length}` },
-    { title: "AI 집필", href: "/write?step=outline", done: pages >= TARGET_PAGES || !!doc?.marks?.finalAt, note: `${pages}/${TARGET_PAGES}쪽` },
+    { title: "AI 집필", href: "/write?step=outline", done: pages >= bodyGoal || !!doc?.marks?.finalAt, note: `본문 ${pages}/${bodyGoal}쪽` },
     { title: "출력", href: "/write?step=export", done: !!doc?.marks?.formatAt, note: doc?.marks?.formatAt ? "내보냄" : "아직" },
   ];
   const current = flow.findIndex((f) => !f.done);
@@ -102,7 +106,7 @@ async function DashboardContent() {
     { label: `채택 자료 원문 PDF 연결 (없음 ${adoptedNoPdf}개)`, done: adopted.length > 0 && adoptedNoPdf === 0, href: "/originals" },
     { label: "목차 승인", done: !!doc?.outlinePlan?.approvedAt, href: "/write?step=outline" },
     { label: "국문초록·주제어", done: !!(doc?.abstract?.trim() && doc?.keywords?.trim()), href: "/write?step=abstract" },
-    { label: `본문 ${TARGET_PAGES}쪽 채우기 (${pages}쪽)`, done: pages >= TARGET_PAGES, href: "/write" },
+    { label: `본문 ${bodyGoal}쪽 채우기 (${pages}쪽)`, done: pages >= bodyGoal, href: "/write" },
     { label: `[보완 필요] 채우기 (${needs}곳)`, done: chars > 0 && needs === 0, href: "/write" },
     { label: "AI 검토", done: !!doc?.review, href: "/write?step=review" },
     { label: "최종 원고 확인", done: !!doc?.marks?.finalAt, href: "/final" },
@@ -111,11 +115,11 @@ async function DashboardContent() {
   ];
   const next = todo.find((t) => !t.done);
 
-  // 장별 원고 진행 (목표: 분량 설정의 장별 글자 수, 없으면 20쪽을 장 수로 나눔)
+  // 장별 원고 진행 (목표: 분량 설정의 장별 글자 수, 없으면 목표 쪽수를 장 수로 나눔)
   const chapters = chapterChars(doc?.body ?? "");
   const goalPages = (i: number) => {
     const t = doc?.plan?.targets?.[i];
-    return t ? Math.max(1, Math.round(t / PAGE_CHARS)) : Math.max(1, Math.round(TARGET_PAGES / Math.max(chapters.length, 1)));
+    return t ? Math.max(1, Math.round(t / pageCharsOf(kind))) : Math.max(1, Math.round(TARGET_PAGES / Math.max(chapters.length, 1)));
   };
 
   // 한국 · 중국 자료 비교 (드라이브 폴더의 국내/중국, 없으면 제목 글자로)
@@ -187,7 +191,7 @@ async function DashboardContent() {
         <Stat label="자료" value={mine.length} unit="개" note={`제외 ${mine.length - active.length}개`} href="/sources" />
         <Stat label="원문 확보" value={withPdf} unit="개" note={`서지정보만 ${active.length - withPdf}개`} href="/originals" />
         <Stat label="분석 완료" value={decided} unit={`/ ${mine.length}`} note={`AI 판단 ${judged}개 · 채택 ${adopted.length}개`} href="/sources" />
-        <Stat label="원고" value={pages} unit={`/ ${TARGET_PAGES}쪽`} note={`${chars.toLocaleString()}자 · 학술지 기준`} href="/write" />
+        <Stat label="원고" value={pages} unit={`/ ${TARGET_PAGES}쪽`} note={`본문 ${chars.toLocaleString()}자${bodyGoal !== TARGET_PAGES ? ` · 본문 목표 ${bodyGoal}쪽` : ""} · ${kind ? `${DOC_KIND_LABEL[kind]} 양식` : "학술지"} 기준`} href="/write" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -297,7 +301,7 @@ async function DashboardContent() {
           {chapters.length ? (
             <ul className="flex flex-col gap-3">
               {chapters.map((c, i) => {
-                const p = pagesOf(c.chars);
+                const p = pagesOf(c.chars, kind);
                 const goal = goalPages(i);
                 return (
                   <li key={`${i}-${c.title}`} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5rem] items-center gap-3 text-sm">

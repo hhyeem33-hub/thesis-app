@@ -99,7 +99,18 @@ export const tocDefault = (doc: { plan?: { kind: string } }) => doc.plan?.kind =
 export const PAGE_CHARS = 1600;
 /** 목표 쪽수 (학술지 20쪽) */
 export const TARGET_PAGES = 20;
-export const pagesOf = (chars: number) => Math.floor((chars / PAGE_CHARS) * 10) / 10;
+/**
+ * 외대 학위논문 양식(template.hwpx) 한 쪽의 본문 글자 수 (어림).
+ * A4 · 좌우 여백 30mm(글 너비 150mm) · 한컴바탕 10pt 자간 -11% · 줄 간격 180% → 한 쪽 36줄.
+ * ‘AI 논문’ 원고(16,496자, 장·절 제목·표 포함)를 줄 단위로 배치해 보니 10.5쪽 → 1쪽 ≈ 1,570자 (2026-12-07).
+ */
+export const THESIS_PAGE_CHARS = 1570;
+/** 글 종류에 맞는 한 쪽 글자 수 (학위논문 = 외대 양식, 나머지 = 학술지 A4) */
+export const pageCharsOf = (kind?: DocKind) => (kind === "thesis" ? THESIS_PAGE_CHARS : PAGE_CHARS);
+export const pagesOf = (chars: number, kind?: DocKind) => Math.floor((chars / pageCharsOf(kind)) * 10) / 10;
+/** 전체 목표 쪽수: 분량 설정의 쪽수 → 장별 목표 합 → 20쪽 */
+export const goalPagesOf = (plan?: DocPlan) =>
+  plan?.pages || (plan?.targets.length ? Math.round(plan.targets.reduce((a, b) => a + b, 0) / pageCharsOf(plan.kind)) : TARGET_PAGES);
 
 /** 본문의 장(#)·절(##) 제목 줄 */
 export function outlineHeadings(body: string) {

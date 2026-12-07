@@ -16,6 +16,8 @@ import {
   chapterChars,
   DOC_KIND_LABEL,
   DOC_KIND_PRESET,
+  pageCharsOf,
+  pagesOf,
   presetPlan,
   resizePlan,
   STAGE_HINT,
@@ -192,7 +194,9 @@ export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocP
         <button type="button" className="flex items-center gap-2 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           <span className="font-heading font-semibold">분량</span>
           <span className="text-xs text-muted-foreground">
-            {plan ? `${DOC_KIND_LABEL[plan.kind]} · ${total.toLocaleString()} / ${goal.toLocaleString()}자` : "글 종류를 골라 주세요"}
+            {plan
+              ? `${DOC_KIND_LABEL[plan.kind]} · 본문 ${pagesOf(total, plan.kind)} / ${pagesOf(goal, plan.kind)}쪽${plan.pages ? ` · 전체 목표 ${plan.pages}쪽` : ""} (${total.toLocaleString()} / ${goal.toLocaleString()}자)`
+              : "글 종류를 골라 주세요"}
           </span>
           {plan && goal > 0 && <Bar value={total} max={goal} className="ml-2 w-24" />}
           <ChevronDown className={cn("ml-auto size-4 transition-transform", open && "rotate-180")} />
@@ -222,6 +226,22 @@ export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocP
               ))}
               {plan && (
                 <label className="ml-auto flex items-center gap-1.5 text-xs">
+                  전체 목표
+                  <Input
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={plan.pages ?? ""}
+                    placeholder="—"
+                    onChange={(e) => onChange({ ...plan, pages: Math.max(0, Math.round(Number(e.target.value) || 0)) || undefined })}
+                    className="h-7 w-16 text-right"
+                    aria-label="전체 목표 쪽수"
+                  />
+                  쪽
+                </label>
+              )}
+              {plan && (
+                <label className="flex items-center gap-1.5 text-xs">
                   장 수
                   <Input
                     type="number"
@@ -235,7 +255,11 @@ export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocP
                 </label>
               )}
             </div>
-            {plan && <p className="text-xs text-muted-foreground">{DOC_KIND_PRESET[plan.kind].note} 으로 채웠어요. 목표 숫자는 눌러서 바꿀 수 있어요.</p>}
+            {plan && (
+              <p className="text-xs text-muted-foreground">
+                {DOC_KIND_PRESET[plan.kind].note} 으로 채웠어요. 목표 숫자는 눌러서 바꿀 수 있어요. 쪽수는 {plan.kind === "thesis" ? "외대 학위논문 양식" : "학술지 A4"} 1쪽 ≈ {pageCharsOf(plan.kind).toLocaleString()}자로 어림해요. 전체 목표 = 초록·목차·참고문헌 포함.
+              </p>
+            )}
             {rows === 0 ? (
               <p className="text-sm text-muted-foreground">본문에 ‘# 장 제목’ 줄을 넣으면 장마다 분량이 보여요.</p>
             ) : (
@@ -270,6 +294,11 @@ export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocP
                           <span className="text-muted-foreground">—</span>
                         )}
                         자
+                        {plan && !extra && (
+                          <span className="w-20 text-muted-foreground">
+                            {pagesOf(w?.chars ?? 0, plan.kind)}/{pagesOf(target, plan.kind)}쪽
+                          </span>
+                        )}
                       </span>
                       {plan && !extra && <Bar value={w?.chars ?? 0} max={target} className="col-span-2" />}
                     </li>

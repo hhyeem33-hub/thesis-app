@@ -9,7 +9,7 @@ import { getProjectResearch, researchBasis, saveProjectResearch } from "@/lib/re
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 import { DOC_KINDS, type DocKind, type DocPlan, type FeedbackItem, type OutlinePlan, type ThesisDoc } from "@/lib/types";
-import { DOC_KIND_LABEL, outlineChapters, outlineHeadings, ruleReview, TARGET_PAGES, type ReviewIssue } from "@/lib/writing";
+import { DOC_KIND_LABEL, goalPagesOf, outlineChapters, outlineHeadings, ruleReview, type ReviewIssue } from "@/lib/writing";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -88,7 +88,7 @@ export async function outlineAiAction(projectId: string, mode: "critique" | "rev
       outline: cleanOutline(draft),
       analysis: analysis.text,
       kind,
-      pages: TARGET_PAGES,
+      pages: goalPagesOf(doc.plan),
       critique: prev.critique ? `${prev.critique.summary}\n${prev.critique.points.map((p) => `- ${p.issue} → ${p.fix}`).join("\n")}` : "",
       comment,
     });
@@ -224,7 +224,8 @@ export async function savePlanAction(projectId: string, plan: DocPlan): Promise<
     const doc = await loadDoc(projectId);
     const n = Math.min(20, Math.max(1, Math.round(Number(plan.chapters) || 1)));
     const targets = Array.from({ length: n }, (_, i) => Math.min(1_000_000, Math.max(0, Math.round(Number(plan.targets?.[i]) || 0))));
-    await saveDocOnly({ ...doc, plan: { kind: plan.kind, chapters: n, targets } });
+    const pages = Math.min(1000, Math.max(0, Math.round(Number(plan.pages) || 0)));
+    await saveDocOnly({ ...doc, plan: { kind: plan.kind, chapters: n, targets, ...(pages ? { pages } : {}) } });
     revalidatePath("/research");
     return { ok: true };
   } catch (e) {
