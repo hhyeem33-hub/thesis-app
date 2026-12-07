@@ -38,8 +38,10 @@ async function Content({ view, searchParams }: { view: "link" | "list"; searchPa
     const projects = await getProjects();
     const project = await pickProject(projects, wanted);
     if (project) {
-      const [sources, cited] = await Promise.all([getSources(), citedSourceIds(project.id)]);
-      data = { projects, project, sources, cited, rows: await downloadRows(cited) };
+      // 고른 프로젝트의 자료만 센다
+      const [all, cited] = await Promise.all([getSources(), citedSourceIds(project.id)]);
+      const sources = all.filter((s) => s.projectId === project.id);
+      data = { projects, project, sources, cited, rows: await downloadRows(cited, project.id) };
     }
   } catch (e) {
     return <DataError error={e} />;

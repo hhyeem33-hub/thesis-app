@@ -6,7 +6,7 @@ import { getProjects } from "@/lib/store";
 export async function GET(req: Request) {
   const projectId = new URL(req.url).searchParams.get("project") ?? "";
   if (!(await getProjects()).some((p) => p.id === projectId)) return new Response("프로젝트를 찾을 수 없어요.", { status: 404 });
-  const bytes = await downloadXlsx(await citedSourceIds(projectId));
+  const bytes = await downloadXlsx(await citedSourceIds(projectId), projectId);
   const name = `원문_받을목록_${new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" })}.xlsx`;
   return new Response(new Uint8Array(bytes), {
     headers: {

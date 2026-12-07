@@ -43,8 +43,10 @@ async function link(id: string, pdf: PdfLink | null) {
 }
 
 /** 짝짓기 → 확실한 짝은 바로 연결, 나머지는 화면에 (원문이 이미 있는 자료는 건너뜀 — 드라이브 ID 만 비면 채움) */
-async function runMatch(cands: PdfCandidate[]): Promise<LinkReport> {
-  const sources = (await getSources()).filter(active);
+async function runMatch(cands: PdfCandidate[], projectId: string): Promise<LinkReport> {
+  // 고른 프로젝트의 자료에만 연결한다 (다른 프로젝트 자료는 건드리지 않음)
+  const all = (await getSources()).filter((s) => s.projectId === projectId);
+  const sources = all.filter(active);
   const now = new Date().toISOString();
   // 이미 연결된 자료: 같은 파일이면 드라이브 ID 만 채움
   for (const s of sources) {
@@ -61,7 +63,7 @@ async function runMatch(cands: PdfCandidate[]): Promise<LinkReport> {
   }
   const taken = new Set(sources.flatMap((s) => [s.bib?.pdf?.path, s.bib?.pdf?.driveId, s.bib?.originalPdf].filter(Boolean) as string[]));
   const free = cands.filter((c) => !(c.path && taken.has(c.path)) && !(c.driveId && taken.has(c.driveId)));
-  const todo = (await getSources()).filter((s) => active(s) && !s.bib?.pdf && !s.bib?.originalPdf);
+  const todo = all.filter((s) => active(s) && !s.bib?.pdf && !s.bib?.originalPdf);
   const r = matchPdfs(todo, free);
   for (const { source, cand: c } of r.sure) await link(source.id, { driveId: c.driveId, name: c.name, path: c.path, linkedAt: now, how: "auto" });
   revalidatePath("/originals");
@@ -82,7 +84,7 @@ export async function linkFromLocalDriveAction(projectId: string): Promise<Resul
   if (ONLINE) return { ok: false, error: "온라인에서는 구글 로그인으로 드라이브를 읽어요." };
   try {
     const p = await project(projectId);
-    return { ok: true, report: await runMatch(await scanProjectPdfs(p.name)) };
+    return { ok: true, report: await runMatch(await scanProjectPdfs(p.name), projectId) };
   } catch (e) {
     return { ok: false, error: message(e) };
   }
@@ -98,7 +100,7 @@ export async function linkFromDriveListAction(projectId: string, files: { name: 
       .slice(0, 2000)
       .filter((f) => /\.pdf$/i.test(f.name) && /^[\w-]{10,}$/.test(f.driveId))
       .map((f) => ({ name: String(f.name).slice(0, 300), driveId: f.driveId, path: String(f.path).slice(0, 500) }));
-    return { ok: true, report: await runMatch(cands) };
+    return { ok: true, report: await runMatch(cands, projectId) };
   } catch (e) {
     return { ok: false, error: message(e) };
   }
@@ -143,7 +145,7 @@ export async function saveDownloadListAction(projectId: string): Promise<Result<
     const stem = `원문_받을목록_${new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" })}`;
     let name = `${stem}.xlsx`;
     for (let n = 2; existsSync(path.join(dir, name)); n++) name = `${stem}_${n}.xlsx`;
-    await fs.writeFile(path.join(dir, name), await downloadXlsx(await citedSourceIds(projectId)), { flag: "wx" });
+    await fs.writeFile(path.join(dir, name), await downloadXlsx(await citedSourceIds(projectId), projectId), { flag: "wx" });
     return { ok: true, name };
   } catch (e) {
     return { ok: false, error: message(e) };

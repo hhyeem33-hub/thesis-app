@@ -4,12 +4,14 @@ import { makeXlsx } from "./xlsx";
 
 // 학술지·학위논문 원문 받을 목록 (인용한 자료 → 채택 → 나머지) — 앱 화면·엑셀 공용
 
-export async function downloadRows(citedIds: string[]) {
-  return downloadList(await getSources(), new Set(citedIds));
+/** 이 프로젝트 자료만 (projectId 없으면 전체) */
+export async function downloadRows(citedIds: string[], projectId?: string) {
+  const all = await getSources();
+  return downloadList(projectId ? all.filter((s) => s.projectId === projectId) : all, new Set(citedIds));
 }
 
-export async function downloadXlsx(citedIds: string[]) {
-  const rows = await downloadRows(citedIds);
+export async function downloadXlsx(citedIds: string[], projectId?: string) {
+  const rows = await downloadRows(citedIds, projectId);
   return makeXlsx(
     "원문 받을 목록",
     ["번호", "순서", "제목", "저자", "연도", "유형", "KCI 원문", "RISS 검색", "원래 주소", "들어갈 폴더", "저장할 파일 이름"],
