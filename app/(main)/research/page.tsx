@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
 import { SettingsSkeleton } from "@/components/page-skeletons";
+import { PerspectiveCard } from "@/components/perspective-card";
 import { PlanSettings } from "@/components/plan-settings";
 import { ProjectResearchForm } from "@/components/project-research-form";
 import { getDoc } from "@/lib/documents";
@@ -48,6 +49,7 @@ async function ResearchContent({ searchParams }: { searchParams: Promise<{ proje
     <div className="flex flex-col gap-6">
       {project && research ? (
         <>
+          <PerspectiveCard key={`pv-${project.id}`} projectId={project.id} initial={research.perspective} />
           <ProjectResearchForm key={project.id} projectId={project.id} initial={research} />
           <PlanSettings key={`plan-${project.id}`} projectId={project.id} body={doc?.body ?? ""} initial={doc?.plan} />
         </>

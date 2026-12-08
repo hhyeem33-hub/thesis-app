@@ -25,7 +25,7 @@ import {
 import { dbAddDraft, ONLINE as ON_VERCEL } from "@/lib/db";
 import { emptyDoc, recordLocalDraft, saveDocOnly } from "@/lib/documents";
 import { presetPlan } from "@/lib/writing";
-import { researchBasis } from "@/lib/research";
+import { researchBasis, saveProjectResearch } from "@/lib/research";
 import {
   addProject,
   getProjects,
@@ -35,7 +35,7 @@ import {
   saveSettings,
 } from "@/lib/store";
 import { DOC_KINDS, type ActionResult, type DocKind, type DraftResult, type FolderTarget, type Project } from "@/lib/types";
-import { validateProjectName } from "@/lib/validate";
+import { MIN_PERSPECTIVE, validateProjectName } from "@/lib/validate";
 
 /** 새 프로젝트의 글 종류 기본값(장 수·목표 쪽수)을 원고 분량 설정에 넣는다 (실패해도 프로젝트는 그대로) */
 async function seedPlan(projectId: string, kind?: DocKind) {
@@ -47,17 +47,33 @@ async function seedPlan(projectId: string, kind?: DocKind) {
   }
 }
 
+/** 새 프로젝트의 연구 주제·나의 관점을 연구 설계(프로젝트 연구 설정)에 넣는다 (실패해도 프로젝트는 그대로) */
+async function seedResearch(projectId: string, topic: string, perspective: string) {
+  try {
+    await saveProjectResearch(projectId, { purpose: topic, keywords: [], perspective, questions: [], outline: [] });
+  } catch {
+    /* 연구 설계 화면에서 다시 적을 수 있음 */
+  }
+}
+
 export async function createProject(input: {
   name: string;
   description: string;
   /** 글 종류 (학술지·석사·박사) — 고르면 분량 기본값을 채움 */
   kind?: DocKind;
+  /** 연구 주제 (연구 설계의 연구 목적 칸으로) */
+  topic?: string;
+  /** 나의 관점 (필수, 50자 이상 = MIN_PERSPECTIVE) — 연구 설계 맨 위 카드, AI 집필에 함께 들어감 */
+  perspective?: string;
 }): Promise<ActionResult> {
   // 둘러보기 모드에서는 바꾸거나 비용이 드는 일을 막는다
   const blocked = await guestBlock();
   if (blocked) return blocked;
   const name = input.name.trim();
-  const description = input.description.trim().slice(0, 500);
+  const topic = (input.topic ?? "").trim().slice(0, 500);
+  const description = (input.description.trim() || topic).slice(0, 500);
+  const perspective = (input.perspective ?? "").trim().slice(0, 2000);
+  if (perspective.length < MIN_PERSPECTIVE) return { ok: false, error: `나의 관점을 ${MIN_PERSPECTIVE}자 이상 적어야 프로젝트를 만들 수 있어요.` };
 
   let projects: Project[];
   try {
@@ -85,8 +101,9 @@ export async function createProject(input: {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
     await seedPlan(id, input.kind);
-    revalidatePath("/projects");
-    return { ok: true, warning: "온라인에 기록했어요. 옵시디언·드라이브 폴더는 내 컴퓨터에서만 만들어져요." };
+    await seedResearch(id, topic, perspective);
+    revalidatePath("/", "layout");
+    return { ok: true, id, warning: "온라인에 기록했어요. 옵시디언·드라이브 폴더는 내 컴퓨터에서만 만들어져요." };
   }
 
   // 앱 밖에서 이미 만들어진 같은 이름 폴더는 건드리지 않는다
@@ -115,14 +132,15 @@ export async function createProject(input: {
 
   await addProject(project);
   await seedPlan(project.id, input.kind);
-  revalidatePath("/projects");
+  await seedResearch(project.id, topic, perspective);
+  revalidatePath("/", "layout");
   const failed = [
     !project.obsidian.ok && "옵시디언",
     !project.drive.ok && "드라이브",
   ].filter(Boolean);
   return failed.length
-    ? { ok: true, warning: `${failed.join("·")} 폴더는 만들지 못했어요. 표의 ‘다시 시도’를 눌러 주세요.` }
-    : { ok: true };
+    ? { ok: true, id: project.id, warning: `${failed.join("·")} 폴더는 만들지 못했어요. 표의 ‘다시 시도’를 눌러 주세요.` }
+    : { ok: true, id: project.id };
 }
 
 export async function retryFolder(

@@ -18,7 +18,8 @@ const when = (iso: string) =>
 export function ProjectResearchForm({ projectId, initial }: { projectId: string; initial: ProjectResearchRecord }) {
   const [purpose, setPurpose] = useState(initial.purpose);
   const [keywords, setKeywords] = useState(initial.keywords.join(", "));
-  const [perspective, setPerspective] = useState(initial.perspective);
+  // 나의 관점은 화면 맨 위 카드(perspective-card)에서 따로 고치고 저장 — 이 폼은 보내지 않음(덮어쓰지 않게)
+  const perspective = initial.perspective;
   const [questions, setQuestions] = useState(initial.questions.join("\n"));
   const [outline, setOutline] = useState(initial.outline.join(" / "));
   const [history, setHistory] = useState(initial.history);
@@ -30,7 +31,7 @@ export function ProjectResearchForm({ projectId, initial }: { projectId: string;
   function save(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const r = await updateProjectResearch(projectId, { purpose, keywords, perspective, questions, outline });
+      const r = await updateProjectResearch(projectId, { purpose, keywords, questions, outline });
       if (!r.ok) {
         toast.error("저장하지 못했어요", { description: r.error });
         return;
@@ -99,16 +100,6 @@ export function ProjectResearchForm({ projectId, initial }: { projectId: string;
                   ))}
                 </div>
               )}
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="r-perspective">분석 기준 (나의 관점)</Label>
-              <Textarea
-                id="r-perspective"
-                value={perspective}
-                rows={3}
-                onChange={(e) => setPerspective(e.target.value)}
-                placeholder="예: 수면 건강식품 소비는 단순한 기능 소비가 아니라 자기 돌봄·웰니스 가치의 표현이라고 본다."
-              />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="r-questions">연구 질문 (한 줄에 하나)</Label>

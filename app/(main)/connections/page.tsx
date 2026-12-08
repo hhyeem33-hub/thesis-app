@@ -34,7 +34,7 @@ function StatusCard({ r, forceOk }: { r: CheckResult; forceOk?: { summary: strin
   return (
     <Card className={cn(ok && "ring-success/40")}>
       <CardContent className="flex items-start gap-3">
-        <span className={cn("mt-1.5 size-3 shrink-0 rounded-full", ok ? "bg-success" : "bg-muted-foreground/40")} aria-hidden />
+        <span className={cn("mt-1.5 size-3 shrink-0 rounded-full", ok ? "bg-success" : r.state === "error" ? "bg-destructive" : "bg-muted-foreground/40")} aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium">{r.name}</p>
           <p className={cn("inline-flex items-center gap-1 text-sm font-medium", ok ? "text-success" : "text-muted-foreground")}>

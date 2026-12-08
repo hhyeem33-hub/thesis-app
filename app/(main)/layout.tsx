@@ -9,6 +9,7 @@ import { connection } from "next/server";
 import { SidebarAccount, SidebarAccountSkeleton } from "@/components/sidebar-account";
 import { NextStepButton, SectionTabs } from "@/components/section-tabs";
 import { SidebarProjectPicker } from "@/components/sidebar-project-picker";
+import { NewProjectDialog } from "@/components/new-project-dialog";
 import { pickProject } from "@/lib/current-project";
 import { getHiddenProjectIds } from "@/lib/hidden-projects";
 import { getProjects } from "@/lib/store";
@@ -34,7 +35,13 @@ async function ProjectPicker() {
   // 숨긴 프로젝트는 빼고 (지금 고른 것이면 그대로 보여 줌)
   const hidden = await getHiddenProjectIds();
   const shown = projects.filter((p) => !hidden.has(p.id) || p.id === current?.id);
-  return <SidebarProjectPicker projects={shown} current={current?.id ?? ""} />;
+  return (
+    <>
+      {projects.length > 0 && <SidebarProjectPicker projects={shown} current={current?.id ?? ""} />}
+      {/* 프로젝트 고르기 바로 아래 [+ 새 연구 프로젝트] — 누르면 만들기 창 */}
+      <NewProjectDialog sidebar existingNames={projects.map((p) => p.name)} online={ONLINE} />
+    </>
+  );
 }
 
 // 사이드바가 있는 앱 화면들. (로그인 전 둘러보기 화면 /welcome 은 이 밖에 있어서 사이드바 없이 보인다)

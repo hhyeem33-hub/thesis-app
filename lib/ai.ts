@@ -59,12 +59,12 @@ async function getApiKey(): Promise<string> {
 export async function getAiKeyStatus(): Promise<AiKeyStatus> {
   if (ONLINE) {
     const { key, source } = await onlineKey();
-    return key ? { source, last4: key.slice(-4) } : { source: "none" };
+    return key ? { source } : { source: "none" };
   }
   const envKey = envApiKey();
-  if (envKey) return { source: "env", last4: envKey.slice(-4) };
+  if (envKey) return { source: "env" };
   const saved = await readSavedKey();
-  return saved ? { source: "saved", last4: saved.slice(-4) } : { source: "none" };
+  return saved ? { source: "saved" } : { source: "none" };
 }
 
 export async function saveApiKey(apiKey: string) {
@@ -204,6 +204,19 @@ export function basisText(r: ResearchBasis) {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/**
+ * 연구자의 ‘나의 관점’ — 집필(장 초안·초록)할 때 글이 이 관점을 따르게 하는 지시. 비어 있으면 빈 문자열.
+ * 관점은 글의 방향(무엇을 주장·강조할지)만 정한다. 근거 없는 사실을 지어내는 핑계가 되지 않게 함께 적는다.
+ */
+export function perspectiveBlock(perspective?: string) {
+  const p = perspective?.trim();
+  if (!p) return "";
+  return `[나의 관점 — 연구자가 직접 쓴 것. 글의 방향을 이 관점에 맞춘다]
+${p.slice(0, 2000)}
+- 논지·해석·강조점·장 사이 연결을 이 관점에 맞춰 쓴다. 관점과 다른 결과가 자료에 있으면 숨기지 말고 그대로 쓴 뒤 관점과의 차이를 밝힌다.
+- 관점은 방향일 뿐 근거가 아니다. 관점을 뒷받침하려고 자료에 없는 사실·수치를 지어내지 않는다.`;
 }
 
 /** 목차가 있으면 제안 토픽을 목차 항목(또는 '해당 없음') 중에서만 고르게 한다 */
@@ -357,7 +370,8 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 - 학위논문 문어체: "~이다", "~한다", "~하였다". 존댓말·구어체·"저는" 금지. 1인칭은 "본 연구", "연구자".
 - 절·목 개수와 문단 수는 [글 종류] 지시를 따른다. 절·목 제목에는 번호를 붙이지 않는다 (양식이 1.1. / 1.1.1 번호를 붙인다).
 - 문단마다 3~5문장의 초안 분량.
-- 다른 장에서 다룰 내용은 짧게만 언급한다.`;
+- 다른 장에서 다룰 내용은 짧게만 언급한다.
+- [나의 관점]이 주어지면 논지·해석·강조점을 그 관점에 맞춘다 (근거는 여전히 채택 자료뿐).`;
 
 export type ChapterSourceInput = { key: string; title: string; meta: string; summary: string; excerpt: string; topic: string; analysis?: string };
 
@@ -403,6 +417,8 @@ ${s.excerpt || "(본문 없음)"}`
         content: `[연구 설정]
 ${basisText(input.research)}
 
+${perspectiveBlock(input.research.perspective)}
+
 [글 종류]
 ${KIND_GUIDE[kind]}
 
@@ -438,6 +454,7 @@ const AbstractSchema = z.object({
 
 const ABSTRACT_SYSTEM = `너는 한국외국어대학교 대학원생 논문의 국문 초록과 주제어 초안을 쓰는 연구 보조자다.
 주어진 논문 본문만 근거로 쓴다. 본문에 없는 내용은 쓰지 않는다.
+- [나의 관점]이 주어지면 초록의 논지·의의 서술을 그 관점에 맞춘다. 단, 내용은 본문에 있는 것만 쓴다.
 
 - 연구 목적 → 연구 대상·방법 → 주요 내용(결과) → 의의 순서로, 학위논문 문어체("~이다", "~하였다")로 쓴다.
 - 본문에 없는 수치·통계·결과·고유명사는 절대 지어내지 않는다. 결과가 아직 본문에 없으면 "[확인 필요]" 자리로 둔다.
@@ -445,7 +462,7 @@ const ABSTRACT_SYSTEM = `너는 한국외국어대학교 대학원생 논문의 
 - 주제어는 본문에 실제로 나오는 핵심어 4~6개.
 - 본문이 거의 비어 있으면 enough=false 로 답한다.`;
 
-export async function writeAbstract(input: { title: string; kind: string; body: string }) {
+export async function writeAbstract(input: { title: string; kind: string; body: string; perspective?: string }) {
   const client = await getClient();
   const response = await client.messages.parse({
     model: AI_MODEL,
@@ -455,7 +472,7 @@ export async function writeAbstract(input: { title: string; kind: string; body: 
     messages: [
       {
         role: "user",
-        content: `[글 종류] ${input.kind}\n[논문 제목] ${input.title || "(없음)"}\n\n[논문 본문]\n${input.body.slice(0, 60_000)}`,
+        content: `[글 종류] ${input.kind}\n[논문 제목] ${input.title || "(없음)"}\n\n${perspectiveBlock(input.perspective)}\n\n[논문 본문]\n${input.body.slice(0, 60_000)}`,
       },
     ],
   });

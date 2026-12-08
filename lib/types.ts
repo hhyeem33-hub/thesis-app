@@ -35,7 +35,7 @@ export type ProjectRow = Project & {
 export type FolderTarget = "obsidian" | "drive";
 
 export type ActionResult =
-  | { ok: true; /** 성공했지만 알려줄 문제 (예: 폴더 일부 실패) */ warning?: string }
+  | { ok: true; /** 성공했지만 알려줄 문제 (예: 폴더 일부 실패) */ warning?: string; /** 새로 만든 것의 id (프로젝트 만들기) */ id?: string }
   | { ok: false; error: string };
 
 export type DraftResult =

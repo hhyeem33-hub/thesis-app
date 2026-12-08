@@ -36,8 +36,8 @@ export function KciSettingsCard({ status, online }: { status: Status; online: bo
       <CardContent className="flex flex-col gap-3">
         <p className="inline-flex items-center gap-1.5 text-sm">
           <KeyRound className="size-4 text-muted-foreground" />
-          {status.source === "env" && <>환경 변수(KCI_API_KEY)의 키를 쓰고 있어요 (끝자리 …{status.last4})</>}
-          {status.source === "saved" && <>저장된 키가 있어요 (끝자리 …{status.last4})</>}
+          {status.source === "env" && <>환경 변수(KCI_API_KEY)의 키를 쓰고 있어요 (설정됨)</>}
+          {status.source === "saved" && <>저장된 키가 있어요 (설정됨)</>}
           {status.source === "none" && <span className="text-muted-foreground">아직 키가 없어요. (승인까지 최대 1주일)</span>}
         </p>
         {online ? (

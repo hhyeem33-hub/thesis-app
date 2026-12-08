@@ -11,7 +11,7 @@ import { getProjects, getSettings } from "@/lib/store";
 import { execFile } from "child_process";
 import { promises as fs } from "fs";
 import path from "path";
-import { researchBasis, saveProjectResearch } from "@/lib/research";
+import { getProjectResearch, researchBasis, saveProjectResearch } from "@/lib/research";
 import {
   DECISIONS,
   SOURCE_TYPES,
@@ -249,7 +249,8 @@ export async function sourceForReview(id: string) {
 /** 프로젝트별 연구 설정 저장 (+ 수정 이력) */
 export async function updateProjectResearch(
   projectId: string,
-  input: { purpose: string; keywords: string; perspective: string; questions: string; outline: string }
+  /** perspective 를 빼고 보내면 저장된 나의 관점을 그대로 둠 */
+  input: { purpose: string; keywords: string; perspective?: string; questions: string; outline: string }
 ): Promise<ActionResult & { changed?: string[] }> {
   // 둘러보기 모드에서는 바꾸거나 비용이 드는 일을 막는다
   const blocked = await guestBlock();
@@ -260,12 +261,33 @@ export async function updateProjectResearch(
     const { changed } = await saveProjectResearch(projectId, {
       purpose: input.purpose.trim().slice(0, 1000),
       keywords: uniq(input.keywords.split(/[,，\n]/).map((k) => k.replace(/^#/, "").slice(0, 40))).slice(0, 30),
-      perspective: input.perspective.trim().slice(0, 2000),
+      perspective: input.perspective === undefined ? (await getProjectResearch(projectId)).perspective : input.perspective.trim().slice(0, 2000),
       questions: uniq(input.questions.split("\n").map((q) => q.slice(0, 300))).slice(0, 20),
       outline: uniq(input.outline.split(/[/\n]/).map((o) => o.slice(0, 60))).slice(0, 40),
     });
     revalidatePath("/research");
     revalidatePath("/sources");
+    return { ok: true, changed };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** ① 연구 설계 맨 위 ‘나의 관점’ 카드: 관점만 바꿔 저장 (다른 칸은 그대로, 수정 이력 남음) */
+export async function updatePerspective(projectId: string, text: string): Promise<ActionResult & { changed?: string[] }> {
+  const blocked = await guestBlock();
+  if (blocked) return blocked;
+  if (!(await getProjects()).some((p) => p.id === projectId)) return { ok: false, error: "프로젝트를 찾을 수 없어요." };
+  try {
+    const r = await getProjectResearch(projectId);
+    const { changed } = await saveProjectResearch(projectId, {
+      purpose: r.purpose,
+      keywords: r.keywords,
+      perspective: String(text ?? "").trim().slice(0, 2000),
+      questions: r.questions,
+      outline: r.outline,
+    });
+    revalidatePath("/research");
     return { ok: true, changed };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

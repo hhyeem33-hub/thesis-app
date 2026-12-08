@@ -1,37 +1,13 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { LogIn, LogOut, Monitor, UserRound } from "lucide-react";
 import { exitGuest, localSignedInEmail, signOut } from "@/app/auth-actions";
-import { DriveLive } from "@/components/google-status";
+import { ConnectionsPopup } from "@/components/connections-popup";
 import { currentUser, isGuest } from "@/lib/auth";
 import { checkFour } from "@/lib/connections";
 import { ONLINE } from "@/lib/online";
-import { cn } from "@/lib/utils";
 
 // 사이드바 아래: 누구로 쓰는지 + 연결 상태(옵시디언·드라이브·KCI·AI) + 로그아웃
-// 연결 상태는 실제로 확인한 결과다 (lib/connections.ts, 5분 동안 기억). 자세한 이유는 연결 설정 화면에서.
-
-const DOT = { ok: "bg-success", off: "bg-muted-foreground/40" } as const;
-
-function DotRow({ name, state, note, sub }: { name: string; state: "ok" | "off"; note: string; sub?: string }) {
-  return (
-    <span className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className={cn("size-2 shrink-0 rounded-full", DOT[state])} aria-hidden="true" />
-        <span className="truncate">
-          {name} <span className={state === "ok" ? "text-success" : "text-muted-foreground"}>· {note}</span>
-        </span>
-      </span>
-      {sub && <span className="truncate pl-3.5 text-[11px] text-muted-foreground">{sub}</span>}
-    </span>
-  );
-}
-
-/** "연결됨 · 이유" → 앞부분은 상태, 뒷부분은 작은 글씨 */
-function split(summary: string) {
-  const i = summary.lastIndexOf(" · ");
-  return i < 0 ? { note: summary, sub: undefined } : { note: summary.slice(0, i), sub: summary.slice(i + 3) };
-}
+// 연결 상태는 실제로 확인한 결과다 (lib/connections.ts, 5분 동안 기억, 계정마다 따로). 누르면 팝업(components/connections-popup.tsx).
 
 export async function SidebarAccount() {
   await connection();
@@ -55,21 +31,8 @@ export async function SidebarAccount() {
           </p>
         </div>
       </div>
-      <Link href="/connections" className="flex flex-col gap-1 rounded-md p-1 hover:bg-sidebar-accent" title="연결 설정에서 자세히 보기">
-        {dots.map((d) => {
-          const { note, sub } = split(d.summary);
-          const row = <DotRow name={d.short} state={d.state} note={note} sub={sub} />;
-          return (
-            <span key={d.id} title={`${d.name}: ${d.summary}`}>
-              {d.id === "drive" && ONLINE ? (
-                <DriveLive connected={<DotRow name={d.short} state="ok" note="연결됨" />}>{row}</DriveLive>
-              ) : (
-                row
-              )}
-            </span>
-          );
-        })}
-      </Link>
+      {/* 연결 상태: 누르면 팝업(서비스·상태·마지막 확인·하는 일·다시 확인) */}
+      <ConnectionsPopup initial={dots} online={ONLINE} />
       {guest && (
         <form action={exitGuest}>
           <button

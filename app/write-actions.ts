@@ -8,6 +8,7 @@ import { draftChapter, type ChapterDraft } from "@/lib/chapter-draft";
 import { emptyDoc, getDoc, getVersion, listVersions, saveDocOnly, saveDocWithVersion } from "@/lib/documents";
 import { isMaterialType } from "@/lib/material-type";
 import { getSource, saveSource } from "@/lib/sources";
+import { getProjectResearch } from "@/lib/research";
 import { getProjects } from "@/lib/store";
 import { DOC_KINDS, type Bib, type DocKind, type DocPlan, type DocVersion, type Footnote, type ThesisDoc } from "@/lib/types";
 
@@ -217,7 +218,9 @@ export async function draftAbstractAction(input: {
   const body = String(input.body ?? "").slice(0, MAX_BODY);
   if (countChars(body) < 300) return { ok: false, error: "본문이 너무 짧아요. 본문을 300자 넘게 쓴 뒤에 초록을 받아 주세요." };
   try {
-    const r = await writeAbstract({ title: String(input.title ?? "").slice(0, 200), kind: String(input.kind ?? "").slice(0, 20), body });
+    // 나의 관점(연구 설계)을 함께 넣어 초록이 내 관점을 따르게
+    const { perspective } = await getProjectResearch(input.projectId);
+    const r = await writeAbstract({ title: String(input.title ?? "").slice(0, 200), kind: String(input.kind ?? "").slice(0, 20), body, perspective });
     if (!r.enough || !r.abstract.trim()) return { ok: false, error: "본문만으로는 초록을 쓰기 어렵대요. 본문을 더 쓴 뒤 다시 받아 주세요." };
     return { ok: true, abstract: r.abstract.trim(), keywords: r.keywords.map((k) => k.trim()).filter(Boolean).slice(0, 8).join(", ") };
   } catch (e) {

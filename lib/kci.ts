@@ -34,9 +34,9 @@ export async function getKciKey() {
 }
 export async function getKciKeyStatus() {
   const env = process.env.KCI_API_KEY?.trim();
-  if (env) return { source: "env" as const, last4: env.slice(-4) };
+  if (env) return { source: "env" as const };
   const saved = await savedKey();
-  return saved ? { source: "saved" as const, last4: saved.slice(-4) } : { source: "none" as const };
+  return saved ? { source: "saved" as const } : { source: "none" as const };
 }
 export async function saveKciKey(key: string) {
   await fs.mkdir(path.dirname(KEY_FILE), { recursive: true });

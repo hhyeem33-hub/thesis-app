@@ -77,11 +77,11 @@ export function AiSettingsCard({ status, onVercel }: { status: AiKeyStatus; onVe
           <KeyRound className="size-4 text-muted-foreground" />
           {status.source === "env" &&
             (onVercel ? (
-              <>앱 주인 계정이라 버셀에 넣은 키를 쓰고 있어요 (끝자리 …{status.last4})</>
+              <>앱 주인 계정이라 버셀에 넣은 키를 쓰고 있어요 (설정됨)</>
             ) : (
-              <>환경 변수(ANTHROPIC_API_KEY)의 키를 쓰고 있어요 (끝자리 …{status.last4})</>
+              <>환경 변수(ANTHROPIC_API_KEY)의 키를 쓰고 있어요 (설정됨)</>
             ))}
-          {status.source === "saved" && <>저장된 키가 있어요 (끝자리 …{status.last4})</>}
+          {status.source === "saved" && <>저장된 키가 있어요 (설정됨)</>}
           {status.source === "none" && <span className="text-muted-foreground">아직 키가 없어요.</span>}
         </p>
 

@@ -4,6 +4,9 @@
 const INVALID_CHARS = /[<>:"/\\|?*#^[\]\u0000-\u001f]/g;
 const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
+/** 새 프로젝트의 ‘나의 관점’ 최소 글자 수 (공백 빼고 세지 않음 — 적은 그대로) */
+export const MIN_PERSPECTIVE = 50;
+
 export const MAX_NAME_LENGTH = 60;
 
 export function validateProjectName(
