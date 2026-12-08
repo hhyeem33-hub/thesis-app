@@ -4,22 +4,81 @@ import type { Bib, DocKind, DocPlan, ThesisDoc } from "./types";
 // 논문 집필 흐름 (글쓰기 화면 위쪽): 분량 설정 · 장별 분량 · 집필 단계 · 서지 정보 빈칸 검사
 // 화면과 서버가 같이 쓴다.
 
-export const DOC_KIND_LABEL: Record<DocKind, string> = { thesis: "학위논문", journal: "학술지 논문", report: "연구보고서" };
+export const DOC_KIND_LABEL: Record<DocKind, string> = {
+  journal: "학술지 논문",
+  thesis: "석사 학위논문",
+  doctor: "박사 학위논문",
+  report: "연구보고서",
+};
+/** 새로 고르는 칸에 보이는 글 종류 (연구보고서는 예전 원고에만) */
+export const PICK_KINDS: DocKind[] = ["journal", "thesis", "doctor"];
+/** 학위논문(석사·박사)인지 — 표지·국문초록·목차 쪽을 따로 둠 */
+export const isThesisKind = (kind?: string) => kind === "thesis" || kind === "doctor";
+/** 출력 양식 기본값: 학위논문(석사·박사) → 학위논문 양식, 나머지 → 학술지 양식 */
+export const paperFormOf = (kind?: string): "journal" | "thesis" => (isThesisKind(kind) ? "thesis" : "journal");
 
-/** 고르면 처음 채워지는 장 수·장별 목표 글자 수 (나중에 숫자로 바꿀 수 있음) */
-export const DOC_KIND_PRESET: Record<DocKind, { chapters: number; total: number; note: string }> = {
-  thesis: { chapters: 5, total: 80_000, note: "석사 학위논문 기준 5장 · 약 8만 자" },
-  journal: { chapters: 5, total: 20_000, note: "학술지 투고 기준 5장 · 약 2만 자" },
-  report: { chapters: 6, total: 40_000, note: "연구보고서 기준 6장 · 약 4만 자" },
+/**
+ * 글 종류를 고르면 처음 채워지는 기본값 (모두 나중에 바꿀 수 있음).
+ * pages = 전체 목표 쪽수(초록·목차·참고문헌 포함), chapterPages = 장별 본문 목표 쪽수.
+ */
+export const DOC_KIND_PRESET: Record<
+  DocKind,
+  {
+    pages: number;
+    chapters: string[];
+    chapterPages: number[];
+    abstracts: string;
+    output: string;
+    refs: { min: number; text: string };
+    note: string;
+  }
+> = {
+  journal: {
+    pages: 20,
+    chapters: ["서론", "이론적 배경", "연구 방법", "분석 결과", "결론"],
+    chapterPages: [2, 5, 3, 5, 2],
+    abstracts: "국문 초록 + 영문 초록",
+    output: "학술지 양식 (작은 ＜목 차＞ 표 · 본문 180% · 저자(연도:쪽) 인용)",
+    refs: { min: 25, text: "25~40편" },
+    note: "학술지 논문 기준 20쪽 · 5장",
+  },
+  thesis: {
+    pages: 60,
+    chapters: ["서론", "이론적 배경", "연구 방법", "분석 결과", "결론"],
+    chapterPages: [6, 18, 6, 18, 5],
+    abstracts: "국문 초록 + 영문 초록 (중문 초록 선택)",
+    output: "외대 학위논문 양식 (표지·국문초록·목차 쪽 따로 · 본문 180%)",
+    refs: { min: 60, text: "60~100편" },
+    note: "석사 학위논문 기준 60쪽 · 5장",
+  },
+  doctor: {
+    pages: 120,
+    chapters: ["서론", "이론적 배경", "선행연구 검토", "연구 방법", "분석 결과", "결론"],
+    chapterPages: [8, 28, 14, 12, 40, 8],
+    abstracts: "국문 초록 + 영문 초록 (중문 초록 선택)",
+    output: "외대 학위논문 양식 (표지·국문초록·목차 쪽 따로 · 본문 180%)",
+    refs: { min: 120, text: "120편 이상" },
+    note: "박사 학위논문 기준 120쪽 · 6장",
+  },
+  report: {
+    pages: 30,
+    chapters: ["서론", "현황", "분석 방법", "분석 결과", "시사점", "결론"],
+    chapterPages: [3, 6, 4, 8, 5, 2],
+    abstracts: "요약",
+    output: "연구보고서 (목차 없음)",
+    refs: { min: 20, text: "20~40편" },
+    note: "연구보고서 기준 30쪽 · 6장",
+  },
 };
 
 export function presetPlan(kind: DocKind): DocPlan {
-  const { chapters, total } = DOC_KIND_PRESET[kind];
-  // 서론·결론은 짧게, 본론은 길게 (서론 15% · 결론 10% · 나머지 고르게)
-  const weights = Array.from({ length: chapters }, (_, i) => (i === 0 ? 1.5 : i === chapters - 1 ? 1 : 2.5));
-  const sum = weights.reduce((a, b) => a + b, 0);
-  return { kind, chapters, targets: weights.map((w) => Math.round((total * w) / sum / 500) * 500) };
+  const p = DOC_KIND_PRESET[kind];
+  const per = pageCharsOf(kind);
+  return { kind, chapters: p.chapterPages.length, targets: p.chapterPages.map((n) => Math.round((n * per) / 100) * 100), pages: p.pages };
 }
+
+/** 참고문헌 권장 편수 */
+export const recommendedRefs = (kind?: DocKind) => DOC_KIND_PRESET[kind ?? "journal"].refs;
 
 /** 장 수를 바꿀 때: 있는 목표는 두고, 늘어난 장은 마지막 본론 장 목표로 채움 */
 export function resizePlan(plan: DocPlan, chapters: number): DocPlan {
@@ -83,7 +142,7 @@ export function stageDone(doc: Pick<ThesisDoc, "title" | "author" | "body" | "ab
 }
 
 export const STAGE_HINT: Record<Stage, string> = {
-  준비: "제목·이름을 쓰고 분량(학위논문·학술지 논문·연구보고서)을 정해 저장",
+  준비: "제목·이름을 쓰고 글 종류(학술지·석사·박사)와 분량을 정해 저장",
   초록: "국문 초록과 주제어를 쓰고 저장",
   "본문 집필": "장(#)으로 나눠 본문을 쓰고 저장",
   참고문헌: "‘자료로 각주’로 출처를 달고, 서지 정보 [보완 필요]를 모두 채움",
@@ -91,8 +150,8 @@ export const STAGE_HINT: Record<Stage, string> = {
   "최종 확인": "‘최종 원고’ 화면에서 끝까지 읽고 ‘최종 확인 완료’를 누름",
 };
 
-/** 목차 기본값: 분량 설정이 학위논문일 때만 켬 (학술지 논문·연구보고서는 보통 목차가 없음) */
-export const tocDefault = (doc: { plan?: { kind: string } }) => doc.plan?.kind === "thesis";
+/** 목차 기본값: 학술지(작은 ＜목 차＞ 표)·학위논문은 켬, 연구보고서만 끔 */
+export const tocDefault = (doc: { plan?: { kind: string } }) => doc.plan?.kind !== "report";
 
 // ── 분량: 학술지 A4 쪽수 어림 ─────────────────────────────────────────────────────
 /** 학술지 A4 한 쪽에 들어가는 본문 글자 수 (어림) */
@@ -106,7 +165,7 @@ export const TARGET_PAGES = 20;
  */
 export const THESIS_PAGE_CHARS = 1570;
 /** 글 종류에 맞는 한 쪽 글자 수 (학위논문 = 외대 양식, 나머지 = 학술지 A4) */
-export const pageCharsOf = (kind?: DocKind) => (kind === "thesis" ? THESIS_PAGE_CHARS : PAGE_CHARS);
+export const pageCharsOf = (kind?: DocKind) => (isThesisKind(kind) ? THESIS_PAGE_CHARS : PAGE_CHARS);
 export const pagesOf = (chars: number, kind?: DocKind) => Math.floor((chars / pageCharsOf(kind)) * 10) / 10;
 /** 전체 목표 쪽수: 분량 설정의 쪽수 → 장별 목표 합 → 20쪽 */
 export const goalPagesOf = (plan?: DocPlan) =>

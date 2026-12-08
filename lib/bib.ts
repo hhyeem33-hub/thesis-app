@@ -37,10 +37,20 @@ function volIssue(b: Bib) {
   return `${b.volume || NEED}${b.issue ? `(${b.issue})` : ""}`;
 }
 
+/** 국문·중문 학술지 권호: "제70권 제2호" (숫자가 아니면 적힌 그대로) */
+function volIssueKo(b: Bib) {
+  const v = b.volume?.trim() ?? "";
+  const i = b.issue?.trim() ?? "";
+  if (!v && !i) return NEED;
+  const vol = !v ? NEED : /^\d+$/.test(v) ? `제${v}권` : v;
+  const iss = !i ? "" : /^\d+$/.test(i) ? ` 제${i}호` : `(${i})`;
+  return vol + iss;
+}
+
 /**
  * 한국외대 학위논문 양식 참고문헌 한 줄.
- * - 국문·중문 논문: 저자(연도), 「논문 제목」, 『학술지명』 권(호), 쪽.
- * - 국문·중문 책: 저자(연도), 『책 제목』, 출판지: 출판사.
+ * - 국문·중문 논문: 저자(연도), 「논문 제목」, 『학술지명』 제N권 제M호, 쪽.
+ * - 국문·중문 책: 저자(연도), 『책 제목』, (출판지: )출판사.
  * - 웹 자료: 저자·기관(연도), 「제목」, 주소.
  * - 영문: Author(Year), Title. Journal Vol(Issue), pages.
  * 모르는 칸은 [보완 필요]
@@ -58,8 +68,10 @@ export function formatReference(s: Pick<Source, "title" | "origin" | "type"> & {
   }
   // 학위논문: 저자(연도), 「제목」, ○○대학교 대학원 박사학위논문 (대학원 = publisher, 학위 구분 = journal 칸)
   if (b.materialType === "학위논문") return `${head}, 「${s.title}」, ${or(b.publisher)} ${b.journal?.trim() || `${NEED} 학위논문`}`;
-  if (b.kind === "book") return `${head}, 『${s.title}』, ${or(b.place)}: ${or(b.publisher)}`;
-  if (b.kind === "article") return `${head}, 「${s.title}」, 『${or(b.journal)}』 ${volIssue(b)}${pages}`;
+  // 책: 저자(연도), 『책 제목』, (출판지: )출판사 — 출판지는 있을 때만 (예: 吕叔湘(1999),『现代汉语八百词』, 商务印书馆)
+  if (b.kind === "book") return `${head}, 『${s.title}』, ${b.place?.trim() ? `${b.place.trim()}: ` : ""}${or(b.publisher)}`;
+  // 논문: 저자(연도), 「논문」, 『학술지』 제N권 제M호, 쪽 (예: 강병규(2006), 「…」, 『중국어문학』 제70권)
+  if (b.kind === "article") return `${head}, 「${s.title}」, 『${or(b.journal)}』 ${volIssueKo(b)}${pages}`;
   return `${head}, 「${s.title}」, ${url || NEED}`;
 }
 
@@ -175,6 +187,10 @@ export function docToManuscript(doc: ThesisDoc, references: string[]) {
     references,
     abstract: doc.abstract?.trim() ?? "",
     keywords: doc.keywords?.trim() ?? "",
+    abstract_en: doc.abstractEn?.trim() ?? "",
+    keywords_en: doc.keywordsEn?.trim() ?? "",
+    abstract_zh: doc.abstractZh?.trim() ?? "",
+    keywords_zh: doc.keywordsZh?.trim() ?? "",
   };
 }
 

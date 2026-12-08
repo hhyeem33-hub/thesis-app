@@ -8,7 +8,8 @@ import { Hint } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { checkPoints, exportName, outline, toDocx, toHtml, toMarkdown, type ExportDoc } from "@/lib/export-doc";
 import { cn } from "@/lib/utils";
-import { tocDefault } from "@/lib/writing";
+import type { Bib, Source } from "@/lib/types";
+import { paperFormOf, tocDefault } from "@/lib/writing";
 
 type Format = "pdf" | "hwpx" | "docx" | "html" | "md";
 
@@ -43,10 +44,13 @@ export function DocExport({
   onSave,
   onTemplatesChange,
   onExported,
+  sources,
 }: {
   doc: ExportDoc;
   projectId: string;
   references: string[];
+  /** 학술지 양식의 본문 인용 (저자 연도:쪽) 에 쓰는 자료 서지 */
+  sources: (Pick<Source, "id" | "title"> & { bib?: Bib | null })[];
   templates: TemplateInfo[];
   online: boolean;
   dirty: boolean;
@@ -62,6 +66,8 @@ export function DocExport({
   const [spacing, setSpacing] = useState(0);
   // 목차: 기본은 분량 설정이 학위논문일 때만
   const [toc, setToc] = useState(() => tocDefault(doc));
+  // 양식: 글 종류가 학위논문이면 학위논문 양식, 나머지는 학교 학술지 양식
+  const [form, setForm] = useState<"journal" | "thesis">(() => paperFormOf(doc.plan?.kind));
   const check = checkPoints(doc, references);
 
   const formats: { id: Format; ext: string; name: string; note: string; off?: string }[] = [
@@ -70,7 +76,7 @@ export function DocExport({
       id: "hwpx",
       ext: "HWPX",
       name: "한글",
-      note: templateId ? "올린 내 양식으로" : spacing ? "학술지 양식(줄간격 160%)" : "외대 학위논문 기본 양식",
+      note: templateId ? "올린 내 양식으로" : form === "journal" ? "학교 학술지 양식" : "외대 학위논문 양식",
     },
     { id: "docx", ext: "DOCX", name: "워드", note: "각주는 쪽 아래로" },
     { id: "html", ext: "HTML", name: "웹 문서", note: "브라우저로 바로 열기" },
@@ -79,7 +85,7 @@ export function DocExport({
 
   async function run(f: Format) {
     if (busy) return;
-    const o = outline(doc, references, { toc });
+    const o = outline(doc, references, { toc, form, sources });
     setBusy(f);
     try {
       if (f === "pdf") {
@@ -97,7 +103,7 @@ export function DocExport({
           toast.warning("먼저 저장해 주세요", { description: "한글 파일은 저장한 원고로 만들어요. 아래 ‘저장’이나 ‘임시저장’을 눌러 주세요." });
           return;
         }
-        const r = await downloadHwpx(projectId, templateId, spacing, toc);
+        const r = await downloadHwpx(projectId, templateId, spacing, toc, form);
         if (!r.ok) {
           toast.error("한글 파일을 만들지 못했어요", { description: r.error });
           return;
@@ -166,9 +172,28 @@ export function DocExport({
           );
         })}
       </div>
-      <label className="inline-flex items-center gap-1.5 text-sm" title="학위논문은 목차를 넣고, 학술지 논문은 보통 빼요">
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium">양식</span>
+        <div className="inline-flex rounded-lg border p-0.5" role="group" aria-label="양식">
+          {(["journal", "thesis"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setForm(f)}
+              className={cn("rounded-md px-2.5 py-1 text-xs", form === f ? "bg-secondary font-medium" : "text-muted-foreground hover:bg-accent")}
+            >
+              {f === "journal" ? "학술지 양식" : "학위논문 양식"}
+            </button>
+          ))}
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          {form === "journal" ? "작은 ＜목 차＞ 표(장만) · 본문 인용 (저자 연도:쪽) · 명조 10pt 180%" : "표지·국문초록·목차 쪽 따로 · 출처는 각주"}
+        </span>
+      </div>
+      <label className="inline-flex items-center gap-1.5 text-sm">
         <input type="checkbox" checked={toc} onChange={(e) => setToc(e.target.checked)} />
-        목차 넣기 <span className="text-xs text-muted-foreground">(제목·저자 아래, 국문 초록 위 · 기본은 학위논문일 때만)</span>
+        목차 넣기 <span className="text-xs text-muted-foreground">(학술지 = 제목·이름 아래 작은 표, 학위논문 = 목차 쪽)</span>
       </label>
       <p className="text-xs text-muted-foreground">
         지금 화면의 원고로 만들어요 (한글은 저장한 원고로). 장 제목은 <code>#</code>, 절은 <code>##</code>, 목은{" "}

@@ -10,13 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NEED } from "@/lib/bib";
 import { outline, tableCaption, type Parts } from "@/lib/export-doc";
-import { DOC_KINDS, type DocKind, type DocPlan, type ThesisDoc } from "@/lib/types";
+import { type DocKind, type DocPlan, type ThesisDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   chapterChars,
   DOC_KIND_LABEL,
   DOC_KIND_PRESET,
+  isThesisKind,
   pageCharsOf,
+  PICK_KINDS,
   pagesOf,
   presetPlan,
   resizePlan,
@@ -88,13 +90,14 @@ export function AbstractCard({
   disabled,
   onChange,
 }: {
-  doc: Pick<ThesisDoc, "projectId" | "title" | "body" | "abstract" | "keywords" | "plan">;
+  doc: Pick<ThesisDoc, "projectId" | "title" | "body" | "abstract" | "keywords" | "plan" | "abstractEn" | "keywordsEn" | "abstractZh" | "keywordsZh">;
   disabled?: boolean;
-  onChange: (patch: { abstract?: string; keywords?: string }) => void;
+  onChange: (patch: Partial<Pick<ThesisDoc, "abstract" | "keywords" | "abstractEn" | "keywordsEn" | "abstractZh" | "keywordsZh">>) => void;
 }) {
   const [open, setOpen] = useState(!doc.abstract);
   const [draft, setDraft] = useState<{ abstract: string; keywords: string } | null>(null);
   const [pending, start] = useTransition();
+  const [zh, setZh] = useState(!!doc.abstractZh?.trim());
   const chars = Array.from(doc.abstract ?? "").length;
 
   const ask = () =>
@@ -117,10 +120,12 @@ export function AbstractCard({
     <Card>
       <CardContent className="flex flex-col gap-3">
         <button type="button" className="flex items-center gap-2 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          <span className="font-heading font-semibold">국문 초록 · 주제어</span>
+          <span className="font-heading font-semibold">초록 · 주제어</span>
           <span className="text-xs text-muted-foreground">
             {doc.abstract?.trim() ? `${chars.toLocaleString()}자` : "아직 없음"}
             {doc.keywords?.trim() ? ` · 주제어 ${doc.keywords.split(/[,，]/).filter((k) => k.trim()).length}개` : ""}
+            {` · 영문 ${doc.abstractEn?.trim() ? "있음" : "없음"}`}
+            {doc.abstractZh?.trim() ? " · 중문 있음" : ""}
           </span>
           <ChevronDown className={cn("ml-auto size-4 transition-transform", open && "rotate-180")} />
         </button>
@@ -140,13 +145,50 @@ export function AbstractCard({
               aria-label="주제어"
               placeholder="주제어 (쉼표로 나눠요. 예: 수면 건강식품, 웰니스, 한중 비교)"
             />
+            <p className="mt-1 text-xs font-medium">영문 초록 (Abstract)</p>
+            <Textarea
+              value={doc.abstractEn ?? ""}
+              onChange={(e) => onChange({ abstractEn: e.target.value })}
+              rows={5}
+              aria-label="영문 초록"
+              placeholder="Purpose → data and method → main findings → implications. 국문 초록을 바탕으로 직접 써요."
+              className="font-serif text-[15px] leading-7"
+            />
+            <Input
+              value={doc.keywordsEn ?? ""}
+              onChange={(e) => onChange({ keywordsEn: e.target.value })}
+              aria-label="영문 주제어"
+              placeholder="Keywords (예: sleep supplements, wellness, Korea-China comparison)"
+            />
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={zh} onChange={(e) => setZh(e.target.checked)} />
+              중문 초록도 쓰기 (선택)
+            </label>
+            {zh && (
+              <>
+                <Textarea
+                  value={doc.abstractZh ?? ""}
+                  onChange={(e) => onChange({ abstractZh: e.target.value })}
+                  rows={5}
+                  aria-label="중문 초록"
+                  placeholder="中文摘要"
+                  className="font-serif text-[15px] leading-7"
+                />
+                <Input
+                  value={doc.keywordsZh ?? ""}
+                  onChange={(e) => onChange({ keywordsZh: e.target.value })}
+                  aria-label="중문 주제어"
+                  placeholder="关键词 (예: 睡眠保健品, 健康, 中韩比较)"
+                />
+              </>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onClick={ask} disabled={pending || disabled}>
                 {pending ? <Loader2 className="animate-spin" /> : <Sparkles />}
                 AI로 초안 받기
               </Button>
               <span className="text-xs text-muted-foreground">
-                지금 본문만 근거로 써요(지어내지 않음, 모르는 결과는 [확인 필요]). 받은 뒤 확인하고 칸에 넣어요.
+                국문 초록 초안을 지금 본문만 근거로 써요(지어내지 않음, 모르는 결과는 [확인 필요]). 받은 뒤 확인하고 칸에 넣어요.
               </span>
             </div>
             {draft && (
@@ -180,6 +222,24 @@ export function AbstractCard({
   );
 }
 
+/** 글 종류 기본값 안내 (장 구성 · 초록 · 출력 양식 · 참고문헌 권장) */
+export function KindPresetNote({ kind }: { kind: DocKind }) {
+  const p = DOC_KIND_PRESET[kind];
+  return (
+    <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">
+      <p>
+        <b className="text-foreground">{DOC_KIND_LABEL[kind]}</b> 기본값: 전체 {p.pages}쪽 · 장 구성 {p.chapters.map((c, i) => `${i + 1}. ${c}(${p.chapterPages[i]}쪽)`).join(" ")}
+      </p>
+      <p>
+        초록: {p.abstracts} · 출력: {p.output} · 참고문헌 권장 {p.refs.text}
+      </p>
+      <p>
+        모든 숫자는 눌러서 바꿀 수 있어요. 쪽수는 {isThesisKind(kind) ? "외대 학위논문 양식" : "학술지 A4"} 1쪽 ≈ {pageCharsOf(kind).toLocaleString()}자로 어림해요. 전체 목표 = 초록·목차·참고문헌 포함.
+      </p>
+    </div>
+  );
+}
+
 /** 분량 설정: 글 종류 → 장 수·장별 목표, 장마다 지금 쓴 분량 / 목표 / 진행 막대 */
 export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocPlan; onChange: (plan: DocPlan) => void }) {
   const [open, setOpen] = useState(!plan);
@@ -204,7 +264,7 @@ export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocP
         {open && (
           <>
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="글 종류">
-              {DOC_KINDS.map((k: DocKind) => (
+              {(plan?.kind === "report" ? [...PICK_KINDS, "report" as DocKind] : PICK_KINDS).map((k: DocKind) => (
                 <button
                   key={k}
                   type="button"
@@ -213,7 +273,7 @@ export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocP
                   title={DOC_KIND_PRESET[k].note}
                   onClick={() => {
                     if (plan?.kind === k) return;
-                    if (plan && !window.confirm(`${DOC_KIND_LABEL[k]} 기준으로 장 수·목표 분량을 다시 채울까요? (지금 목표 숫자는 바뀌어요)`)) return;
+                    if (plan && !window.confirm(`${DOC_KIND_LABEL[k]} 기준으로 장 수·목표 쪽수를 다시 채울까요? (지금 목표 숫자만 바뀌고 원고는 그대로예요)`)) return;
                     onChange(presetPlan(k));
                   }}
                   className={cn(
@@ -256,9 +316,7 @@ export function VolumeCard({ body, plan, onChange }: { body: string; plan?: DocP
               )}
             </div>
             {plan && (
-              <p className="text-xs text-muted-foreground">
-                {DOC_KIND_PRESET[plan.kind].note} 으로 채웠어요. 목표 숫자는 눌러서 바꿀 수 있어요. 쪽수는 {plan.kind === "thesis" ? "외대 학위논문 양식" : "학술지 A4"} 1쪽 ≈ {pageCharsOf(plan.kind).toLocaleString()}자로 어림해요. 전체 목표 = 초록·목차·참고문헌 포함.
-              </p>
+              <KindPresetNote kind={plan.kind} />
             )}
             {rows === 0 ? (
               <p className="text-sm text-muted-foreground">본문에 ‘# 장 제목’ 줄을 넣으면 장마다 분량이 보여요.</p>

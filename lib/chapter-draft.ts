@@ -1,6 +1,7 @@
 import { matchTopic, writeChapter, type ChapterSourceInput } from "./ai";
 import { footnoteCitation, newFootnoteId } from "./bib";
 import { researchBasis } from "./research";
+import { getDoc } from "./documents";
 import { getSourceContents, getSources } from "./sources";
 import type { Footnote, Source } from "./types";
 
@@ -9,6 +10,8 @@ import type { Footnote, Source } from "./types";
 
 /** 한 장에 보낼 채택 자료 수와 자료마다 보낼 글자 수 (비용·정확도 균형) */
 const MAX_SOURCES = 24;
+/** 학위논문의 이론적 배경·선행연구 장은 자료를 더 많이 (최대 40개) */
+const MAX_SOURCES_REVIEW = 40;
 const EXCERPT_CHARS = 1500;
 const NEED_CHECK = "[보완 필요]";
 
@@ -56,9 +59,11 @@ export async function draftChapter(projectId: string, chapter: string): Promise<
   // 이 장으로 배정된 자료를 앞에, 나머지는 관련도 높은 순 (AI가 이 장에 맞는 자료만 골라 씀)
   const topicOf = (s: Source) => s.classification?.decision?.finalTopic || s.classification?.topic || "";
   const forThis = (s: Source) => outline.length > 0 && matchTopic(topicOf(s), outline) === matchTopic(chapter, outline);
+  const kind = (await getDoc(projectId).catch(() => null))?.plan?.kind;
+  const review = (kind === "thesis" || kind === "doctor") && /이론|선행|배경|문헌/.test(chapter);
   const picked = [...adopted]
     .sort((a, b) => Number(forThis(b)) - Number(forThis(a)) || (b.classification?.relevance ?? 0) - (a.classification?.relevance ?? 0))
-    .slice(0, MAX_SOURCES);
+    .slice(0, review ? MAX_SOURCES_REVIEW : MAX_SOURCES);
   // 본문은 고른 자료만 읽는다 (목록에는 본문이 없음)
   const contents = await getSourceContents(picked.map((s) => s.id));
   const byKey = new Map<string, Source>();
@@ -82,7 +87,7 @@ export async function draftChapter(projectId: string, chapter: string): Promise<
     };
   });
 
-  const { draft, usage } = await writeChapter({ chapter, research: basis, sources: inputs });
+  const { draft, usage } = await writeChapter({ chapter, research: basis, sources: inputs, kind });
   if (!draft.enough || !draft.sections.length)
     return {
       ok: false,
@@ -114,7 +119,7 @@ export async function draftChapter(projectId: string, chapter: string): Promise<
   const body = [
     `# ${chapter}`,
     ...draft.sections.map((sec) =>
-      [`## ${sec.title.trim()}`, ...sec.paragraphs.map((p) => p.sentences.map((s) => sentence(s.text, s.sources)).join(" "))].join("\n\n")
+      [`## ${sec.title.trim()}`, ...sec.paragraphs.flatMap((p) => [...(p.heading?.trim() ? [`### ${p.heading.trim()}`] : []), p.sentences.map((s) => sentence(s.text, s.sources)).join(" ")])].join("\n\n")
     ),
   ].join("\n\n");
 

@@ -10,18 +10,25 @@ export type TemplateInfo = { id: string; name: string; uploadedAt: string };
 const selectClass =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
-/** 줄 간격 고르기: 외대 학위논문 양식 그대로(180%) / 학술지 양식(160%) */
+/** 줄 간격 고르기: 학교 양식 그대로(180%) / 좁게(160%) */
 export const HWPX_SPACING = [
-  { value: 0, label: "외대 학위논문 양식 (본문 줄간격 180%)" },
-  { value: 160, label: "학술지 양식 (본문 줄간격 160%)" },
+  { value: 0, label: "학교 양식 그대로 (본문 줄간격 180%)" },
+  { value: 160, label: "좁게 (본문 줄간격 160%)" },
 ] as const;
 
 /** 저장한 원고를 hwpx 로 내려받기 (내 컴퓨터·온라인). 성공하면 파일 이름, 실패하면 오류 문장 */
-export async function downloadHwpx(projectId: string, templateId: string, lineSpacing = 0, toc?: boolean): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+export async function downloadHwpx(
+  projectId: string,
+  templateId: string,
+  lineSpacing = 0,
+  toc?: boolean,
+  /** journal = 학술지 양식 · thesis = 학위논문 양식 */
+  form?: "journal" | "thesis"
+): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   const res = await fetch("/api/hwpx/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, templateId: templateId || null, lineSpacing: lineSpacing || null, toc }),
+    body: JSON.stringify({ projectId, templateId: templateId || null, lineSpacing: lineSpacing || null, toc, form }),
   });
   if (!res.ok) {
     const { error } = (await res.json()) as { error: string };

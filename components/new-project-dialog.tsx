@@ -20,7 +20,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { DocKind } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { MAX_NAME_LENGTH, validateProjectName } from "@/lib/validate";
+import { DOC_KIND_LABEL, DOC_KIND_PRESET, PICK_KINDS } from "@/lib/writing";
 
 export function NewProjectDialog({
   existingNames,
@@ -36,6 +39,7 @@ export function NewProjectDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [kind, setKind] = useState<DocKind>("thesis");
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -63,7 +67,7 @@ export function NewProjectDialog({
     setServerError(null);
     const projectName = name.trim();
     startTransition(async () => {
-      const result = await createProject({ name, description });
+      const result = await createProject({ name, description, kind });
       if (!result.ok) {
         setServerError(result.error);
         toast.error("프로젝트를 만들지 못했어요", { description: result.error });
@@ -132,6 +136,31 @@ export function NewProjectDialog({
                 폴더 이름으로 쓰여요. \ / : * ? &quot; &lt; &gt; | # ^ [ ] 는 쓸 수 없어요.
               </p>
             )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>글 종류</Label>
+            <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="글 종류">
+              {PICK_KINDS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k}
+                  disabled={pending}
+                  onClick={() => setKind(k)}
+                  className={cn(
+                    "rounded-lg border px-2 py-1.5 text-sm",
+                    kind === k ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"
+                  )}
+                >
+                  {DOC_KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {DOC_KIND_PRESET[kind].note} · 초록 {DOC_KIND_PRESET[kind].abstracts} · 참고문헌 권장 {DOC_KIND_PRESET[kind].refs.text}. 연구 설정에서 언제든 바꿀 수 있어요.
+            </p>
           </div>
 
           <div className="flex flex-col gap-2">

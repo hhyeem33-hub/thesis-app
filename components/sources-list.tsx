@@ -13,7 +13,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MATERIAL_TYPES, materialTypeOf } from "@/lib/material-type";
+import { CHAPTER4, chapter4Of, KIND_GROUPS, kindGroupOf, regionOf, type Chapter4Id, type KindGroup } from "@/lib/chapter4";
+import { materialTypeOf } from "@/lib/material-type";
 import { DECISION_LABEL, type Classification, type DecisionStatus, type Source } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -114,7 +115,10 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
   const [kind, setKind] = useState<KindFilter>("all");
   // 서가 칸: 이 프로젝트/전체 · 유형 · 연도 · 관련도
   const [scope, setScope] = useState<"project" | "all">(currentProjectId && sources.some((s) => s.projectId === currentProjectId) ? "project" : "all");
-  const [mtype, setMtype] = useState("");
+  // 국가(한국·중국) · 자료 종류(학위·학술지·보고서·기사) · Ⅳ장 비교 항목 — 화면에 버튼으로 보임
+  const [region, setRegion] = useState<"" | "국내" | "중국">("");
+  const [kg, setKg] = useState<"" | KindGroup>("");
+  const [c4, setC4] = useState<"" | Chapter4Id | "none">("");
   const [year, setYear] = useState("");
   const [grade, setGrade] = useState(0);
   const [reviewId, setReviewId] = useState<string | null>(null);
@@ -146,7 +150,13 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
       if (filter !== "all" && status !== filter) return false;
       if (kind !== "all" && kinds.get(s.id) !== kind) return false;
       if (scope === "project" && s.projectId !== currentProjectId) return false;
-      if (mtype && (materialTypeOf(s) ?? "확인 필요") !== mtype) return false;
+      if (region && regionOf(s) !== region) return false;
+      if (kg && kindGroupOf(materialTypeOf(s)) !== kg) return false;
+      if (c4) {
+        if (status !== "adopted") return false;
+        const its = chapter4Of(s.classification);
+        if (c4 === "none" ? its.length > 0 : !its.some((i) => i.id === c4)) return false;
+      }
       if (year && (s.bib?.year ?? "") !== year) return false;
       if (grade && (s.classification?.relevance ?? 0) < grade) return false;
       if (!q) return true;
@@ -164,7 +174,33 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
         .toLowerCase()
         .includes(q);
     });
-  }, [query, filter, kind, scope, mtype, year, grade, currentProjectId, items, kinds]);
+  }, [query, filter, kind, scope, region, kg, c4, year, grade, currentProjectId, items, kinds]);
+  // 버튼 옆 숫자: 지금 프로젝트 범위 안에서
+  const inScope = useMemo(() => items.filter((s) => scope !== "project" || s.projectId === currentProjectId), [items, scope, currentProjectId]);
+  const regionCounts = useMemo(() => {
+    const n = { 국내: 0, 중국: 0 };
+    for (const s of inScope) n[regionOf(s)]++;
+    return n;
+  }, [inScope]);
+  const kgCounts = useMemo(() => {
+    const n = Object.fromEntries(KIND_GROUPS.map((k) => [k.id, 0])) as Record<KindGroup, number>;
+    for (const s of inScope) n[kindGroupOf(materialTypeOf(s))]++;
+    return n;
+  }, [inScope]);
+  const gradeCounts = useMemo(() => [5, 4, 3].map((g) => inScope.filter((s) => (s.classification?.relevance ?? 0) >= g).length), [inScope]);
+  // Ⅳ장 비교 항목별 채택 자료 수 (채택 자료의 토픽·키워드로만 연결, 없으면 미배정)
+  const c4Counts = useMemo(() => {
+    const n = Object.fromEntries([...CHAPTER4.map((c) => [c.id, 0]), ["none", 0]]) as Record<Chapter4Id | "none", number>;
+    let adopted = 0;
+    for (const s of inScope) {
+      if (s.classification?.decision?.status !== "adopted") continue;
+      adopted++;
+      const its = chapter4Of(s.classification);
+      if (!its.length) n.none++;
+      for (const i of its) n[i.id]++;
+    }
+    return { n, adopted };
+  }, [inScope]);
   const years = useMemo(() => [...new Set(items.map((s) => s.bib?.year).filter((y): y is string => !!y))].sort().reverse(), [items]);
 
   const patch = (id: string, classification: Classification) =>
@@ -280,7 +316,7 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
   }, [pending]);
 
   // 한 번에 100줄만 그린다 (자료가 수백 개면 화면이 무거워짐). 거르기가 바뀌면 다시 100줄부터
-  const sig = [query, filter, kind, scope, mtype, year, grade].join("|");
+  const sig = [query, filter, kind, scope, region, kg, c4, year, grade].join("|");
   const [lim, setLim] = useState({ sig, n: ROWS });
   const limit = lim.sig === sig ? lim.n : ROWS;
   const visible = shown.slice(0, limit);
@@ -350,7 +386,52 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
         </div>
       </div>
 
-      {/* 서가 칸: 프로젝트 · 출처 · 유형 · 연도 · 관련도 */}
+      {/* 눈에 보이는 거르기: 국가 · 자료 종류 · 관련도 (교수님 확인용) */}
+      <div className="flex flex-col gap-2 rounded-xl border bg-card px-3 py-2.5 text-sm">
+        <ChipRow label="국가">
+          <Chip on={!region} onClick={() => setRegion("")}>전체</Chip>
+          <Chip on={region === "국내"} onClick={() => setRegion(region === "국내" ? "" : "국내")}>한국 <Count n={regionCounts.국내} /></Chip>
+          <Chip on={region === "중국"} onClick={() => setRegion(region === "중국" ? "" : "중국")}>중국 <Count n={regionCounts.중국} /></Chip>
+        </ChipRow>
+        <ChipRow label="자료 종류">
+          <Chip on={!kg} onClick={() => setKg("")}>전체</Chip>
+          {KIND_GROUPS.map((k) => (
+            <Chip key={k.id} on={kg === k.id} onClick={() => setKg(kg === k.id ? "" : k.id)}>
+              {k.label} <Count n={kgCounts[k.id]} />
+            </Chip>
+          ))}
+        </ChipRow>
+        <ChipRow label="관련도 등급">
+          <Chip on={!grade} onClick={() => setGrade(0)}>전체</Chip>
+          {[5, 4, 3].map((g, i) => (
+            <Chip key={g} on={grade === g} onClick={() => setGrade(grade === g ? 0 : g)}>
+              {g}등급{g < 5 ? " 이상" : ""} <Count n={gradeCounts[i]} />
+            </Chip>
+          ))}
+        </ChipRow>
+      </div>
+
+      {/* Ⅳ장 비교 항목: 채택한 자료가 어디에 쓰이는지 (자료의 토픽·키워드로만 연결, 없으면 미배정) */}
+      <div className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-medium">Ⅳ장 비교 항목별 채택 자료</span>
+          <span className="text-xs text-muted-foreground">
+            채택 {c4Counts.adopted}개 · 누르면 그 항목 자료만 · 연결 근거 = 자료에 적힌 토픽·키워드 (없으면 미배정, 지어내지 않음)
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {CHAPTER4.map((c) => (
+            <Chip key={c.id} on={c4 === c.id} onClick={() => setC4(c4 === c.id ? "" : c.id)}>
+              {c.heading} {c.label} <Count n={c4Counts.n[c.id]} />
+            </Chip>
+          ))}
+          <Chip on={c4 === "none"} onClick={() => setC4(c4 === "none" ? "" : "none")}>
+            미배정 <Count n={c4Counts.n.none} />
+          </Chip>
+        </div>
+      </div>
+
+      {/* 서가 칸: 프로젝트 · 출처 · 연도 */}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="서가 칸">
         {currentProjectId && (
           <select value={scope} onChange={(e) => setScope(e.target.value as "project" | "all")} className={selectClass} aria-label="프로젝트">
@@ -365,27 +446,11 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
             </option>
           ))}
         </select>
-        <select value={mtype} onChange={(e) => setMtype(e.target.value)} className={selectClass} aria-label="유형">
-          <option value="">유형 전체</option>
-          {[...MATERIAL_TYPES, "확인 필요"].map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
         <select value={year} onChange={(e) => setYear(e.target.value)} className={selectClass} aria-label="연도">
           <option value="">연도 전체</option>
           {years.map((y) => (
             <option key={y} value={y}>
               {y}
-            </option>
-          ))}
-        </select>
-        <select value={grade} onChange={(e) => setGrade(Number(e.target.value))} className={selectClass} aria-label="관련도">
-          <option value={0}>관련도 전체</option>
-          {[5, 4, 3, 2, 1].map((g) => (
-            <option key={g} value={g}>
-              관련도 {g}{g < 5 ? " 이상" : ""}
             </option>
           ))}
         </select>
@@ -498,7 +563,25 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
                       {s.bib?.year && <span className="tabular-nums">{s.bib.year}</span>}
                       {s.bib?.year && <span aria-hidden="true">·</span>}
                       <span className="tabular-nums">{dateFormat.format(new Date(s.updatedAt))}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{regionOf(s) === "중국" ? "중국" : "한국"}</span>
                     </div>
+                    {status === "adopted" && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                        <span className="text-muted-foreground">Ⅳ장</span>
+                        {chapter4Of(s.classification).length ? (
+                          chapter4Of(s.classification).map((i) => (
+                            <span key={i.id} title={`연결 근거: ${i.by}`} className="rounded bg-primary/10 px-1.5 py-px font-medium text-primary">
+                              {i.label}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="rounded border border-dashed px-1.5 py-px text-muted-foreground" title="토픽·키워드에 Ⅳ장 항목 낱말이 없어요. 자료 상세에서 토픽을 정해 주세요.">
+                            미배정
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="py-3.5 whitespace-normal">
                     <GradeBadge grade={s.classification?.relevance} />
@@ -594,3 +677,29 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
     </div>
   );
 }
+
+/** 거르기 버튼 줄 */
+function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <span className="w-20 shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  );
+}
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+        on ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background hover:bg-accent"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+const Count = ({ n }: { n: number }) => <span className="tabular-nums opacity-70">{n}</span>;

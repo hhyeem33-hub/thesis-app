@@ -17,7 +17,7 @@ import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { chapterChars, DOC_KIND_LABEL, goalPagesOf, pageCharsOf, pagesOf } from "@/lib/writing";
+import { chapterChars, DOC_KIND_LABEL, goalPagesOf, pageCharsOf, pagesOf, recommendedRefs } from "@/lib/writing";
 
 export default function DashboardPage() {
   return (
@@ -82,7 +82,10 @@ async function DashboardContent() {
   const chars = countChars(doc?.body ?? "");
   const kind = doc?.plan?.kind;
   const pages = pagesOf(chars, kind);
-  const TARGET_PAGES = goalPagesOf(doc?.plan); // 분량 설정의 목표 쪽수 (없으면 20쪽)
+  const TARGET_PAGES = goalPagesOf(doc?.plan);
+  // 참고문헌 = 원고 각주에 쓴 자료 수 (같은 자료는 한 번) · 권장 편수는 글 종류 기본값
+  const refCount = new Set((doc?.footnotes ?? []).map((f) => f.sourceId).filter(Boolean)).size;
+  const refRec = recommendedRefs(kind); // 분량 설정의 목표 쪽수 (없으면 20쪽)
   // 본문 목표 쪽수 = 장별 목표의 합 (초록·목차·참고문헌 빼고). 장별 목표가 없으면 전체 목표
   const bodyGoal = doc?.plan?.targets?.length ? Math.round(doc.plan.targets.reduce((a, b) => a + b, 0) / pageCharsOf(kind)) : TARGET_PAGES;
   const needs = (doc?.body.match(/\[보완 필요\]/g) ?? []).length;
@@ -191,7 +194,13 @@ async function DashboardContent() {
         <Stat label="자료" value={mine.length} unit="개" note={`제외 ${mine.length - active.length}개`} href="/sources" />
         <Stat label="원문 확보" value={withPdf} unit="개" note={`서지정보만 ${active.length - withPdf}개`} href="/originals" />
         <Stat label="분석 완료" value={decided} unit={`/ ${mine.length}`} note={`AI 판단 ${judged}개 · 채택 ${adopted.length}개`} href="/sources" />
-        <Stat label="원고" value={pages} unit={`/ ${TARGET_PAGES}쪽`} note={`본문 ${chars.toLocaleString()}자${bodyGoal !== TARGET_PAGES ? ` · 본문 목표 ${bodyGoal}쪽` : ""} · ${kind ? `${DOC_KIND_LABEL[kind]} 양식` : "학술지"} 기준`} href="/write" />
+        <Stat
+          label="원고"
+          value={pages}
+          unit={`/ ${TARGET_PAGES}쪽`}
+          note={`본문 ${chars.toLocaleString()}자${bodyGoal !== TARGET_PAGES ? ` · 본문 목표 ${bodyGoal}쪽` : ""} · ${kind ? DOC_KIND_LABEL[kind] : "학술지 논문"} 기준 · 참고문헌 ${refCount} / 권장 ${refRec.text}${refCount < refRec.min ? ` (${refRec.min - refCount}편 더)` : " ✓"}`}
+          href="/write"
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

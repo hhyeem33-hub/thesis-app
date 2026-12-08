@@ -4,6 +4,7 @@ import { existsSync, promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { buildReferences, docToManuscript } from "./bib";
+import { citeInText } from "./citation";
 import { buildHwpxJs } from "./hwpx-js";
 import { ONLINE } from "./online";
 import type { ThesisDoc } from "./types";
@@ -74,9 +75,10 @@ export async function removeTemplate(id: string) {
 }
 
 /** 글쓰기 원고 → hwpx 원고 JSON (파이썬·TypeScript 판 공용) */
-function hwpxManuscript(doc: ThesisDoc, sources: Awaited<ReturnType<typeof getSources>>) {
+function hwpxManuscript(doc: ThesisDoc, sources: Awaited<ReturnType<typeof getSources>>, form?: "journal" | "thesis") {
+  // 참고문헌은 바꾸기 전 원고(각주)로, 학술지 양식이면 본문은 자료 각주 → (저자 연도:쪽)
   const references = buildReferences(doc, sources).map((r) => r.text);
-  const manuscript = docToManuscript(doc, references);
+  const manuscript = { ...docToManuscript(form === "journal" ? citeInText(doc, sources) : doc, references), ...(form ? { form } : {}) };
   // 쓰는 중인 원고도 내보낼 수 있게 장 1개부터 허용 (장이 하나도 없으면 docToManuscript 가 본문을 ‘서론’으로 묶음)
   if (!manuscript.chapters.length || !manuscript.chapters.some((c) => c.blocks.length || c.sections.length))
     throw new Error("본문이 비어 있어요. 장 제목(# 서론)과 내용을 적고 저장해 주세요.");
@@ -90,9 +92,9 @@ export async function buildHwpx(
   doc: ThesisDoc,
   sources: Awaited<ReturnType<typeof getSources>>,
   templateId: string | null,
-  opts: { lineSpacing?: number; toc?: boolean } = {}
+  opts: { lineSpacing?: number; toc?: boolean; form?: "journal" | "thesis" } = {}
 ): Promise<Buffer> {
-  const manuscript = { ...hwpxManuscript(doc, sources), toc: opts.toc ?? true };
+  const manuscript = { ...hwpxManuscript(doc, sources, opts.form), toc: opts.toc ?? true };
   // 온라인(버셀)에는 파이썬이 없어서 같은 일을 하는 TypeScript 판으로 (기본 외대 양식만)
   if (ONLINE) return buildHwpxJs(manuscript, opts);
 

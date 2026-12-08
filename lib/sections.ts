@@ -39,7 +39,7 @@ export const SECTIONS: Section[] = [
       { title: "④ AI 검토", href: "/write?step=review" },
       { title: "⑤ 최종 원고", href: "/final" },
       { title: "⑥ 출력", href: "/write?step=export" },
-      { title: "⑦ 피드백 반영", href: "/write?step=feedback" },
+      // ⑦ 피드백 반영(/write?step=feedback)은 메뉴에서만 숨김(2026-12-08) — 주소로는 열림
     ],
     owns: ["/write", "/final"],
   },

@@ -327,6 +327,7 @@ const ChapterSchema = z.object({
         title: z.string().describe("절 제목 (번호 없이)"),
         paragraphs: z.array(
           z.object({
+            heading: z.string().describe("이 문단부터 새 목(目)이 시작되면 그 목 제목(번호 없이), 아니면 빈 문자열"),
             sentences: z.array(
               z.object({
                 text: z.string().describe("한 문장 (학위논문 문어체 ~이다/~한다)"),
@@ -337,7 +338,7 @@ const ChapterSchema = z.object({
         ),
       })
     )
-    .describe("절 2~3개"),
+    .describe("절 목록 (개수는 [글 종류] 지시를 따름)"),
 });
 
 const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위논문 한 장(章)의 초안을 쓰는 연구 보조자다.
@@ -354,17 +355,31 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 
 [문체·구성]
 - 학위논문 문어체: "~이다", "~한다", "~하였다". 존댓말·구어체·"저는" 금지. 1인칭은 "본 연구", "연구자".
-- 절(section) 2~3개로 나누고, 절 제목에는 번호를 붙이지 않는다 (양식이 1.1. 번호를 붙인다).
-- 절마다 문단 2~3개, 문단마다 3~5문장의 초안 분량.
+- 절·목 개수와 문단 수는 [글 종류] 지시를 따른다. 절·목 제목에는 번호를 붙이지 않는다 (양식이 1.1. / 1.1.1 번호를 붙인다).
+- 문단마다 3~5문장의 초안 분량.
 - 다른 장에서 다룰 내용은 짧게만 언급한다.`;
 
 export type ChapterSourceInput = { key: string; title: string; meta: string; summary: string; excerpt: string; topic: string; analysis?: string };
+
+/** 글 종류별 장 초안 구성 지시 */
+const KIND_GUIDE: Record<string, string> = {
+  journal: "학술지 논문: 절 2~3개, 절마다 문단 2~3개. 목(heading)은 쓰지 않는다(모두 빈 문자열). 핵심만 압축해서 쓴다.",
+  thesis:
+    "석사 학위논문: 절 3~5개, 절마다 문단 3~4개. 절 안을 나눌 필요가 있으면 문단 heading 에 목 제목을 단다(절마다 0~3개). 이론적 배경·선행연구 장이면 자료를 갈래(주제)별로 묶어 넓게 검토하고, 갈래마다 여러 자료를 비교한다.",
+  doctor:
+    "박사 학위논문: 절 4~5개, 절마다 문단 3~5개. 절마다 목(heading) 2~3개로 나눈다. 이론적 배경·선행연구 장이면 자료를 갈래(주제)별로 묶어 넓고 깊게 검토하고, 연구 간 차이와 한계를 비교한다.",
+  report: "연구보고서: 절 2~4개, 절마다 문단 2~3개. 목(heading)은 필요할 때만.",
+};
 
 export async function writeChapter(input: {
   chapter: string;
   research: ResearchBasis;
   sources: ChapterSourceInput[];
+  /** 글 종류 (DocKind) — 절·목 수와 분량 */
+  kind?: string;
 }) {
+  const kind = input.kind && KIND_GUIDE[input.kind] ? input.kind : "journal";
+  const long = kind === "thesis" || kind === "doctor";
   const client = await getClient();
   const list = input.sources
     .map(
@@ -379,7 +394,7 @@ ${s.excerpt || "(본문 없음)"}`
     .join("\n\n---\n\n");
   const response = await client.messages.parse({
     model: AI_MODEL,
-    max_tokens: 16000,
+    max_tokens: long ? 32000 : 16000,
     output_config: { effort: "medium", format: zodOutputFormat(ChapterSchema) },
     system: CHAPTER_SYSTEM,
     messages: [
@@ -387,6 +402,9 @@ ${s.excerpt || "(본문 없음)"}`
         role: "user",
         content: `[연구 설정]
 ${basisText(input.research)}
+
+[글 종류]
+${KIND_GUIDE[kind]}
 
 [이번에 쓸 장]
 ${input.chapter}

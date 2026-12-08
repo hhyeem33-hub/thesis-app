@@ -514,6 +514,7 @@ export function WriteEditor({
             doc={doc}
             projectId={doc.projectId}
             references={references.map((r) => r.text)}
+            sources={sources}
             templates={templates}
             online={online}
             dirty={dirty}

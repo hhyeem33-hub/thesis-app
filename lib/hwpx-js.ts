@@ -24,6 +24,13 @@ export type HwpxManuscript = {
   keywords?: string;
   /** 목차를 넣을지 (없으면 넣음 — 파이썬 판과 같음) */
   toc?: boolean;
+  /** journal = 학술지 양식(이름 ＊＊ · 목차 표는 장만 · 한양신명조), thesis = 학위논문(표지·국문초록·목차 쪽 따로), 없으면 예전 그대로 */
+  form?: "journal" | "thesis";
+  /** 영문·중문 초록 (참고문헌 뒤 새 쪽) */
+  abstract_en?: string;
+  keywords_en?: string;
+  abstract_zh?: string;
+  keywords_zh?: string;
   chapters: { title: string; blocks: HwpxBlock[]; sections: { title: string; blocks: HwpxBlock[]; subsections: { title: string; blocks: HwpxBlock[] }[] }[] }[];
   references: string[];
 };
@@ -140,18 +147,31 @@ class Builder {
   front(m: HwpxManuscript) {
     this.add(setText(clone(this.tpl.first), m.title));
     this.add(this.proto("after_title"));
+    const form = m.form;
+    const star = form === "journal" ? "＊＊" : "＊";
     const name = this.proto("name");
-    setText(name, `${m.author}＊`);
+    setText(name, `${m.author}${star}`);
     const note = all(name, "footNote")[0];
     this.fnNo++;
     note.setAttribute("number", String(this.fnNo));
-    setT(all(note, "t")[0], `＊ ${m.author_note ?? ""}`.trimEnd() + " ", true);
+    setT(all(note, "t")[0], `${star} ${m.author_note ?? ""}`.trimEnd() + " ", true);
     this.add(name);
     this.add(this.proto("blank"));
+    if (form === "thesis") {
+      // 학위논문: 표지(제목·이름) → 새 쪽 국문 초록 → 새 쪽 목차 → 새 쪽 본문
+      this.abstract(m, true);
+      this.toc(m, false, true);
+    } else {
+      this.toc(m, form === "journal");
+      this.abstract(m);
+    }
+  }
 
-    // 목차 (m.toc 가 false 면 뺌): 제목·이름 아래, 국문 초록 위. 장 / 절(한 칸) / 목(두 칸) / 참고문헌
+  /** 목차 (m.toc 가 false 면 뺌). 장 / 절(한 칸) / 목(두 칸) / 참고문헌. 학술지는 장 제목만 */
+  toc(m: HwpxManuscript, chaptersOnly = false, pageBreak = false) {
     if (m.toc !== false) {
       const toc = this.proto("toc");
+      if (pageBreak) toc.setAttribute("pageBreak", "1");
       const cell = all(toc, "tc").find((tc) => kid(tc, "cellAddr").getAttribute("rowAddr") === "2")!;
       const sub = kid(cell, "subList");
       const lineProto = kid(sub, "p");
@@ -159,21 +179,27 @@ class Builder {
       const line = (text: string) => sub.appendChild(setText(lineProto.cloneNode(true) as El, text));
       m.chapters.forEach((ch, c0) => {
         line(`${c0 + 1}. ${ch.title}`);
+        if (chaptersOnly) return;
         (ch.sections ?? []).forEach((sec, s0) => {
           line(`  ${c0 + 1}.${s0 + 1}. ${sec.title}`);
           (sec.subsections ?? []).forEach((s3, t0) => line(`    ${c0 + 1}.${s0 + 1}.${t0 + 1} ${s3.title}`));
         });
       });
-      if (m.references?.length) line("참고문헌");
+      if (m.references?.length && !chaptersOnly) line("참고문헌");
       this.add(toc);
       this.add(this.proto("blank"));
       this.add(this.proto("after_toc"));
     }
+  }
 
+  /** 국문 초록·주제어 (원고에 있을 때만): 제목은 참고문헌 제목 문단 모양, 내용은 본문 문단 */
+  abstract(m: HwpxManuscript, pageBreak = false) {
     const abstract = (m.abstract ?? "").trim();
     const keywords = (m.keywords ?? "").trim();
     if (abstract || keywords) {
-      this.add(setText(this.proto("ref_head"), "국문 초록"));
+      const head = setText(this.proto("ref_head"), "국문 초록");
+      if (pageBreak) head.setAttribute("pageBreak", "1");
+      this.add(head);
       this.add(this.proto("ref_blank"));
       for (const para of abstract.split(/\n\s*\n/)) if (para.trim()) this.body(para.split(/\s+/).filter(Boolean).join(" "));
       if (keywords) this.body(`주제어: ${keywords}`);
@@ -255,7 +281,9 @@ class Builder {
   chapters(m: HwpxManuscript) {
     m.chapters.forEach((ch, ci0) => {
       const ci = ci0 + 1;
-      this.add(setText(this.proto("h1"), `${ci}. ${ch.title}`));
+      const h1 = setText(this.proto("h1"), `${ci}. ${ch.title}`);
+      if (ci === 1 && m.form === "thesis") h1.setAttribute("pageBreak", "1"); // 학위논문: 본문은 새 쪽에서
+      this.add(h1);
       this.add(this.proto("blank_h1"));
       this.blocks(ch.blocks ?? []);
       (ch.sections ?? []).forEach((sec, si0) => {
@@ -281,6 +309,21 @@ class Builder {
     this.add(head);
     this.add(this.proto("ref_blank"));
     for (const item of m.references ?? []) this.add(setText(this.proto("ref"), item));
+    // 영문·중문 초록 (원고에 있을 때만): 참고문헌 뒤 새 쪽
+    for (const [text0, kw0, title, kwLabel] of [
+      [m.abstract_en, m.keywords_en, "Abstract", "Keywords"],
+      [m.abstract_zh, m.keywords_zh, "中文摘要", "关键词"],
+    ] as const) {
+      const text = (text0 ?? "").trim();
+      const kw = (kw0 ?? "").trim();
+      if (!(text || kw)) continue;
+      const head = setText(this.proto("ref_head"), title);
+      head.setAttribute("pageBreak", "1");
+      this.add(head);
+      this.add(this.proto("ref_blank"));
+      for (const para of text.split(/\n\s*\n/)) if (para.trim()) this.body(para.split(/\s+/).filter(Boolean).join(" "));
+      if (kw) this.body(`${kwLabel}: ${kw}`);
+    }
   }
 }
 
@@ -304,6 +347,16 @@ function bodyLineSpacing(tpl: Template, percent: number) {
   return xml(header);
 }
 
+const MYEONGJO = "한양신명조";
+/** header.xml 고치기: 본문 줄 간격 · 학술지 양식이면 본문 글꼴 한컴바탕 → 한양신명조 */
+function patchHeader(tpl: Template, lineSpacing: number | undefined, myeongjo: boolean) {
+  if (lineSpacing && !myeongjo) return bodyLineSpacing(tpl, lineSpacing);
+  const src = lineSpacing ? bodyLineSpacing(tpl, lineSpacing) : new TextDecoder().decode(tpl.parts["Contents/header.xml"] as Uint8Array);
+  const header = new DOMParser().parseFromString(src, "text/xml");
+  for (const font of Array.from(header.getElementsByTagNameNS(HH, "font"))) if (font.getAttribute("face") === "한컴바탕") font.setAttribute("face", MYEONGJO);
+  return xml(header);
+}
+
 /** 원고 JSON(docToManuscript 결과) → hwpx 파일 내용 */
 export async function buildHwpxJs(m: HwpxManuscript, opts: { lineSpacing?: number; template?: Uint8Array } = {}): Promise<Buffer> {
   if (!m.title || !m.author || !m.chapters?.length) throw new Error("원고에 제목·이름·장이 있어야 해요.");
@@ -316,7 +369,8 @@ export async function buildHwpxJs(m: HwpxManuscript, opts: { lineSpacing?: numbe
   for (const n of Array.from(tpl.root.childNodes)) tpl.root.removeChild(n);
   for (const p of b.out) tpl.root.appendChild(p);
   const parts: Record<string, Uint8Array | string> = { ...tpl.parts, "Contents/section0.xml": xml(tpl.doc) };
-  if (opts.lineSpacing) parts["Contents/header.xml"] = bodyLineSpacing(tpl, Math.round(opts.lineSpacing));
+  if (opts.lineSpacing || m.form === "journal")
+    parts["Contents/header.xml"] = patchHeader(tpl, opts.lineSpacing ? Math.round(opts.lineSpacing) : undefined, m.form === "journal");
   const hpf = new DOMParser().parseFromString(new TextDecoder().decode(tpl.parts["Contents/content.hpf"] as Uint8Array), "text/xml");
   const title = hpf.getElementsByTagNameNS(OPF, "title")[0];
   if (title) {

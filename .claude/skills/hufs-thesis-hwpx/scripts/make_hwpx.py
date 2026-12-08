@@ -170,19 +170,33 @@ class ThesisBuilder:
         self.add(first)
         self.add(self.proto("after_title"))
 
+        # form: "journal" = 학술지 양식(이름 ＊＊ · 목차 표는 장만), "thesis" = 학위논문(표지·국문초록·목차 쪽 따로), 없으면 예전 그대로
+        form = m.get("form")
+        star = "＊＊" if form == "journal" else "＊"
         name = self.proto("name")
-        set_text(name, f"{m['author']}＊")
+        set_text(name, f"{m['author']}{star}")
         note = name.find(f".//{q('footNote')}")
         self.fn_no += 1
         note.set("number", str(self.fn_no))
         note_ts = list(note.iter(q("t")))
-        note_ts[0].text = f"＊ {m.get('author_note', '')}".rstrip() + " "
+        note_ts[0].text = f"{star} {m.get('author_note', '')}".rstrip() + " "
         self.add(name)
         self.add(self.proto("blank"))
 
-        # 목차 (m["toc"] 가 False 면 뺌): 제목·이름 아래, 국문 초록 위. 장 / 절(한 칸) / 목(두 칸) / 참고문헌
+        if form == "thesis":
+            # 학위논문: 표지(제목·이름) → 새 쪽 국문 초록 → 새 쪽 목차 → 새 쪽 본문
+            self.abstract(m, page_break=True)
+            self.toc(m, page_break=True)
+        else:
+            self.toc(m, chapters_only=form == "journal")
+            self.abstract(m)
+
+    def toc(self, m: dict, chapters_only: bool = False, page_break: bool = False) -> None:
+        """목차 (m["toc"] 가 False 면 뺌). 장 / 절(한 칸) / 목(두 칸) / 참고문헌. 학술지는 장 제목만."""
         if m.get("toc", True):
             toc = self.proto("toc")
+            if page_break:
+                toc.set("pageBreak", "1")
             cell = next(tc for tc in toc.iter(q("tc")) if tc.find(q("cellAddr")).get("rowAddr") == "2")
             sub = cell.find(q("subList"))
             line_proto = sub.find(q("p"))
@@ -190,21 +204,27 @@ class ThesisBuilder:
                 sub.remove(p)
             for ci, ch in enumerate(m["chapters"], 1):
                 sub.append(set_text(copy.deepcopy(line_proto), f"{ci}. {ch['title']}"))
+                if chapters_only:
+                    continue
                 for si, sec in enumerate(ch.get("sections", []), 1):
                     sub.append(set_text(copy.deepcopy(line_proto), f"  {ci}.{si}. {sec['title']}"))
                     for ti, s3 in enumerate(sec.get("subsections", []), 1):
                         sub.append(set_text(copy.deepcopy(line_proto), f"    {ci}.{si}.{ti} {s3['title']}"))
-            if m.get("references"):
+            if m.get("references") and not chapters_only:
                 sub.append(set_text(copy.deepcopy(line_proto), "참고문헌"))
             self.add(toc)
             self.add(self.proto("blank"))
             self.add(self.proto("after_toc"))
 
-        # 국문 초록·주제어 (원고에 있을 때만): 제목은 참고문헌 제목 문단 모양, 내용은 본문 문단
+    def abstract(self, m: dict, page_break: bool = False) -> None:
+        """국문 초록·주제어 (원고에 있을 때만): 제목은 참고문헌 제목 문단 모양, 내용은 본문 문단"""
         abstract = (m.get("abstract") or "").strip()
         keywords = (m.get("keywords") or "").strip()
         if abstract or keywords:
-            self.add(set_text(self.proto("ref_head"), "국문 초록"))
+            head = set_text(self.proto("ref_head"), "국문 초록")
+            if page_break:
+                head.set("pageBreak", "1")
+            self.add(head)
             self.add(self.proto("ref_blank"))
             for para in re.split(r"\n\s*\n", abstract):
                 if para.strip():
@@ -300,7 +320,10 @@ class ThesisBuilder:
 
     def chapters(self, m: dict) -> None:
         for ci, ch in enumerate(m["chapters"], 1):
-            self.add(set_text(self.proto("h1"), f"{ci}. {ch['title']}"))
+            h1 = set_text(self.proto("h1"), f"{ci}. {ch['title']}")
+            if ci == 1 and m.get("form") == "thesis":
+                h1.set("pageBreak", "1")  # 학위논문: 본문은 새 쪽에서
+            self.add(h1)
             self.add(self.proto("blank_h1"))
             self.blocks(ch.get("blocks", []))
             for si, sec in enumerate(ch.get("sections", []), 1):
@@ -322,6 +345,39 @@ class ThesisBuilder:
         self.add(self.proto("ref_blank"))
         for item in m.get("references", []):
             self.add(set_text(self.proto("ref"), item))
+        # 영문·중문 초록 (원고에 있을 때만): 참고문헌 뒤 새 쪽
+        for key, kw_key, title, kw_label in (
+            ("abstract_en", "keywords_en", "Abstract", "Keywords"),
+            ("abstract_zh", "keywords_zh", "中文摘要", "关键词"),
+        ):
+            text = (m.get(key) or "").strip()
+            kw = (m.get(kw_key) or "").strip()
+            if not (text or kw):
+                continue
+            head = set_text(self.proto("ref_head"), title)
+            head.set("pageBreak", "1")
+            self.add(head)
+            self.add(self.proto("ref_blank"))
+            for para in re.split(r"\n\s*\n", text):
+                if para.strip():
+                    self.body(" ".join(para.split()))
+            if kw:
+                self.body(f"{kw_label}: {kw}")
+
+
+MYEONGJO = "한양신명조"
+
+
+def patch_header(tpl: Template, line_spacing: int | None, myeongjo: bool) -> bytes:
+    """header.xml 고치기: 본문 줄 간격(line_spacing) · 학술지 양식이면 본문 글꼴 한컴바탕 → 한양신명조"""
+    if line_spacing and not myeongjo:
+        return set_body_line_spacing(tpl, line_spacing)
+    hh = "{http://www.hancom.co.kr/hwpml/2011/head}"
+    header = etree.fromstring(set_body_line_spacing(tpl, line_spacing) if line_spacing else tpl.parts["Contents/header.xml"])
+    for font in header.iter(f"{hh}font"):
+        if font.get("face") == "한컴바탕":
+            font.set("face", MYEONGJO)
+    return etree.tostring(header, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
 def set_body_line_spacing(tpl: Template, percent: int) -> bytes:
@@ -355,8 +411,8 @@ def build(m: dict, tpl: Template, line_spacing: int | None = None) -> dict[str, 
         root.append(p)
 
     parts = dict(tpl.parts)
-    if line_spacing:
-        parts["Contents/header.xml"] = set_body_line_spacing(tpl, line_spacing)
+    if line_spacing or m.get("form") == "journal":
+        parts["Contents/header.xml"] = patch_header(tpl, line_spacing, m.get("form") == "journal")
     parts["Contents/section0.xml"] = etree.tostring(
         root, xml_declaration=True, encoding="UTF-8", standalone=True)
     hpf = etree.fromstring(parts["Contents/content.hpf"])

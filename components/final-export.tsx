@@ -8,7 +8,8 @@ import { printPdf, saveBlob } from "@/components/doc-export";
 import { downloadHwpx, HWPX_SPACING } from "@/components/hwpx-export";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { checkPoints, exportName, outline, toDocx, toHtml, toMarkdown, type ExportDoc } from "@/lib/export-doc";
+import { checkPoints, exportName, outline, toDocx, toHtml, toMarkdown, type ExportDoc, type PaperForm } from "@/lib/export-doc";
+import type { Bib, Source } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // 최종 원고 화면의 ‘출력’: 글쓰기 출력 탭과 같은 형식(PDF·DOCX·HWPX·HTML·MD)을 같은 함수로 만든다.
@@ -23,7 +24,12 @@ export function FinalExport({
   online,
   disabled,
   toc,
+  form,
+  sources,
 }: {
+  /** 학술지 / 학위논문 양식 (최종 원고 화면에서 고른 것) */
+  form: PaperForm;
+  sources: (Pick<Source, "id" | "title"> & { bib?: Bib | null })[];
   doc: ExportDoc;
   projectId: string;
   references: string[];
@@ -44,7 +50,7 @@ export function FinalExport({
       id: "hwpx",
       ext: "HWPX",
       name: "한글",
-      note: spacing ? "학술지 양식(줄간격 160%)" : "외대 학위논문 기본 양식",
+      note: form === "journal" ? "학교 학술지 양식" : "외대 학위논문 양식",
       small: online ? "온라인은 기본 외대 양식만 돼요 (내가 올린 한글 양식은 내 컴퓨터에만 저장돼 있어서, 글쓰기 출력 탭에서 내 컴퓨터로 써요)" : undefined,
     },
     { id: "html", ext: "HTML", name: "웹 문서", note: "브라우저로 바로 열기" },
@@ -53,7 +59,7 @@ export function FinalExport({
 
   async function run(f: Format) {
     if (busy) return;
-    const o = outline(doc, references, { toc });
+    const o = outline(doc, references, { toc, form, sources });
     setBusy(f);
     try {
       if (f === "pdf") {
@@ -64,7 +70,7 @@ export function FinalExport({
       else if (f === "html") saveBlob(new Blob([toHtml(o)], { type: "text/html;charset=utf-8" }), exportName(o.title, "html"));
       else if (f === "md") saveBlob(new Blob([toMarkdown(o)], { type: "text/markdown;charset=utf-8" }), exportName(o.title, "md"));
       else {
-        const r = await downloadHwpx(projectId, "", spacing, toc);
+        const r = await downloadHwpx(projectId, "", spacing, toc, form);
         if (!r.ok) {
           toast.error("한글 파일을 만들지 못했어요", { description: r.error });
           return;

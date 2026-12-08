@@ -5,7 +5,8 @@ import type { KciArticle } from "./types";
 
 // KCI(한국학술지인용색인) 논문 정보 가져오기
 // 1) 키 없이: KCI 논문 상세 페이지(공개)의 서지 칸을 읽는다 — 사용자가 고른 논문 하나씩
-// 2) 키 있을 때: KCI Open API(openApiSearch.kci)로 검색 — 신청한 집 IP에서만 되므로 내 컴퓨터에서만
+// 2) 키 있을 때: KCI Open API(openApiSearch.kci)로 검색 — 내 컴퓨터는 data/kci-key.json, 온라인은 버셀 환경 변수 KCI_API_KEY
+//    (KCI 가 키를 신청한 IP 만 받으면 온라인에서는 ‘접속을 막았어요’ 안내가 나온다)
 // ⚠️ KCI 키는 data/kci-key.json(깃허브 제외) 또는 환경 변수 KCI_API_KEY 에만 둔다.
 
 const KEY_FILE = path.join(process.cwd(), "data", "kci-key.json");
@@ -44,9 +45,9 @@ export async function saveKciKey(key: string) {
 export async function deleteKciKey() {
   await fs.rm(KEY_FILE, { force: true });
 }
-/** 키 검색을 쓸 수 있는지 (키가 있고, 내 컴퓨터일 때) */
+/** 키 검색을 쓸 수 있는지 (키가 있으면 — 내 컴퓨터·온라인 모두) */
 export async function canUseKciApi() {
-  return !ONLINE && !!(await getKciKey());
+  return !!(await getKciKey());
 }
 
 // ── 공통 ─────────────────────────────────────────────────────────────────────
@@ -125,9 +126,8 @@ export async function searchKciApi(
   /** true 면 최근 논문(발행 연도 내림차순) 먼저 */
   recent = false
 ): Promise<{ total: number; items: KciArticle[] }> {
-  if (ONLINE) throw new Error("KCI 키 검색은 신청한 집 IP에서만 돼서 내 컴퓨터에서만 쓸 수 있어요.");
   const key = await getKciKey();
-  if (!key) throw new Error("설정에서 KCI API 키를 먼저 넣어 주세요.");
+  if (!key) throw new Error("KCI 키를 설정하세요.");
   const url = new URL("https://open.kci.go.kr/po/openapi/openApiSearch.kci");
   url.search = new URLSearchParams({
     apiCode: "articleSearch",
@@ -145,7 +145,11 @@ export async function searchKciApi(
     throw new Error(`KCI API에 연결하지 못했어요: ${e instanceof Error ? e.message : e}`);
   }
   if (/방화벽|차단/.test(xml) || /<span[\s>]/.test(xml.slice(0, 200)))
-    throw new Error("KCI가 이 컴퓨터의 접속을 막았어요. API를 신청한 IP(집 인터넷)에서 실행해 주세요.");
+    throw new Error(
+      ONLINE
+        ? "KCI가 온라인 서버의 접속을 막았어요. KCI API 키가 신청한 IP에서만 되도록 묶여 있으면, KCI 오픈API 사이트에서 허용 IP를 바꾸거나 내 컴퓨터에서 검색해 주세요."
+        : "KCI가 이 컴퓨터의 접속을 막았어요. API를 신청한 IP(집 인터넷)에서 실행해 주세요."
+    );
   const err = tag(xml, "error") || tag(xml, "errMsg") || tag(xml, "resultMsg");
   const records = [...xml.matchAll(/<record>([\s\S]*?)<\/record>/g)].map((m) => m[1]);
   if (!records.length && /no\s*data/i.test(err)) return { total: 0, items: [] }; // 검색 결과 없음

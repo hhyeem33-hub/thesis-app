@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { savedKciIds } from "@/app/kci-actions";
 import { DataError } from "@/components/data-error";
@@ -19,6 +20,24 @@ export default function NewSourcePage() {
         title="자료 넣기"
         description="넣은 자료는 바로 AI가 판단해요."
       />
+      {/* 자료 수집 경로 한 줄 안내 */}
+      <p className="-mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-secondary/60 px-3 py-2 text-sm">
+        <span className="font-medium">자료 모으는 길</span>
+        <span>
+          ① <b>KCI 검색</b> — 아래 ‘KCI’ 탭에서 앱 안 검색 → 내 자료에 추가
+        </span>
+        <span aria-hidden className="text-muted-foreground">→</span>
+        <span>
+          ② <b>드라이브 원문 PDF</b> —{" "}
+          <Link href="/originals" className="underline underline-offset-2">
+            원문 PDF 연결
+          </Link>
+        </span>
+        <span aria-hidden className="text-muted-foreground">→</span>
+        <span>
+          ③ <b>직접 추가</b> — 링크·엑셀·PDF 탭
+        </span>
+      </p>
       <Suspense fallback={<SettingsSkeleton />}>
         <NewSourceContent />
       </Suspense>

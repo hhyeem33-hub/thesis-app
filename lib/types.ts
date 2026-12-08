@@ -200,6 +200,12 @@ export type ThesisDoc = {
   abstract?: string;
   /** 주제어 (쉼표로 나눔) */
   keywords?: string;
+  /** 영문 초록 · 영문 주제어 (학술지·학위논문 기본) */
+  abstractEn?: string;
+  keywordsEn?: string;
+  /** 중문 초록 · 중문 주제어 (고를 때만) */
+  abstractZh?: string;
+  keywordsZh?: string;
   /** 분량 설정: 글 종류 + 장 수 + 장별 목표 글자 수 (장 순서대로) */
   plan?: DocPlan;
   /** 집필 단계 중 저장으로 알 수 없는 것: 양식 적용(출력함)·최종 확인 한 때 */
@@ -240,7 +246,8 @@ export type FeedbackItem = {
   doneAt?: string;
 };
 
-export const DOC_KINDS = ["thesis", "journal", "report"] as const;
+/** 글 종류: journal = 학술지 논문 · thesis = 석사 학위논문(예전 ‘학위논문’) · doctor = 박사 학위논문 · report = 연구보고서(예전 것만, 새로 고르는 칸에는 안 보임) */
+export const DOC_KINDS = ["journal", "thesis", "doctor", "report"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 /** 분량 설정: 글 종류 · 장 수 · 장별 목표 글자 수 · (있으면) 전체 목표 쪽수(초록·목차·참고문헌 포함) */
 export type DocPlan = { kind: DocKind; chapters: number; targets: number[]; pages?: number };

@@ -36,6 +36,10 @@ async function cleanDoc(d: Omit<ThesisDoc, "updatedAt">): Promise<ThesisDoc | st
   };
   if (d.abstract) out.abstract = String(d.abstract).slice(0, 5000);
   if (d.keywords) out.keywords = String(d.keywords).slice(0, 300);
+  if (d.abstractEn) out.abstractEn = String(d.abstractEn).slice(0, 8000);
+  if (d.keywordsEn) out.keywordsEn = String(d.keywordsEn).slice(0, 300);
+  if (d.abstractZh) out.abstractZh = String(d.abstractZh).slice(0, 5000);
+  if (d.keywordsZh) out.keywordsZh = String(d.keywordsZh).slice(0, 300);
   // 목차 계획·분량·검토·피드백은 각 단계 화면(연구 설정 포함)에서만 바꾼다 → 본문 저장은 저장된 값을 그대로 둠
   const stored = await getDoc(d.projectId);
   const plan = stored?.plan ?? cleanPlan(d.plan);
@@ -50,11 +54,12 @@ async function cleanDoc(d: Omit<ThesisDoc, "updatedAt">): Promise<ThesisDoc | st
 
 function cleanPlan(p: unknown): DocPlan | undefined {
   if (!p || typeof p !== "object") return undefined;
-  const { kind, chapters, targets } = p as Partial<DocPlan>;
+  const { kind, chapters, targets, pages } = p as Partial<DocPlan>;
   if (!DOC_KINDS.includes(kind as DocKind)) return undefined;
   const n = Math.min(20, Math.max(1, Math.round(Number(chapters) || 1)));
   const t = Array.isArray(targets) ? targets : [];
-  return { kind: kind as DocKind, chapters: n, targets: Array.from({ length: n }, (_, i) => Math.min(1_000_000, Math.max(0, Math.round(Number(t[i]) || 0)))) };
+  const pg = Math.min(1000, Math.max(0, Math.round(Number(pages) || 0)));
+  return { kind: kind as DocKind, chapters: n, targets: Array.from({ length: n }, (_, i) => Math.min(1_000_000, Math.max(0, Math.round(Number(t[i]) || 0)))), ...(pg ? { pages: pg } : {}) };
 }
 
 function cleanMarks(m: unknown): ThesisDoc["marks"] {

@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CheckCircle2, ClipboardPaste, ExternalLink, Loader2, Save, Search } from "lucide-react";
 import { toast } from "sonner";
-import { lookupKci, saveKciBatch, saveKciToLibrary, searchKci } from "@/app/kci-actions";
+import { lookupKci, saveKciBatch, saveKciToLibrary } from "@/app/kci-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,20 @@ const EMPTY: KciArticle = {
 const BATCH_MAX = 50;
 /** KCI 검색 한 번에 가져오는 결과 수 (lib/kci.ts 의 KCI_PAGE_SIZE 와 같게) */
 const KCI_PAGE_SIZE = 50;
+/** KCI 논문 상세 페이지 (lib/kci.ts 의 kciDetailUrl 과 같게) */
+const kciView = (id: string) => `https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=${id}`;
+
+/** 앱 안 KCI 검색: 서버 주소(/api/kci/search)가 KCI Open API 를 부른다 (키는 서버에만) */
+async function searchKci(query: string, page: number, recent: boolean): Promise<{ ok: true; total: number; items: KciArticle[] } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`/api/kci/search?${new URLSearchParams({ q: query, page: String(page), recent: recent ? "1" : "0" })}`, { cache: "no-store" });
+    const data = (await res.json()) as { total?: number; items?: KciArticle[]; error?: string };
+    if (!res.ok || data.error) return { ok: false, error: data.error ?? `검색 실패 (${res.status})` };
+    return { ok: true, total: data.total ?? 0, items: data.items ?? [] };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
 const selectClass =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
@@ -128,7 +142,7 @@ export function KciSearch({
       });
       setChecked(new Set());
       r.added.forEach((x) => onSaved?.(x.id));
-      toast.success(`${r.added.length}개를 라이브러리에 저장했어요`, {
+      toast.success(`${r.added.length}개를 내 자료에 추가했어요`, {
         description: r.skipped ? `이미 있는 ${r.skipped}개는 건너뛰었어요.` : "출처는 ‘KCI 선행연구’로 표시돼요.",
       });
     });
@@ -160,9 +174,9 @@ export function KciSearch({
       }
       if (a.kciId) setSaved((s) => new Set(s).add(a.kciId));
       if (!r.duplicate) onSaved?.(r.id);
-      if (r.duplicate) toast.info("이미 라이브러리에 있는 논문이에요", { description: "중복으로 넣지 않았어요." });
+      if (r.duplicate) toast.info("이미 내 자료에 있는 논문이에요", { description: "중복으로 넣지 않았어요." });
       else
-        toast.success("라이브러리에 선행연구로 저장했어요", {
+        toast.success("내 자료에 선행연구로 추가했어요", {
           description: "출처(KCI 주소)와 서지 정보가 자동으로 들어갔어요.",
           action: { label: "보기", onClick: () => window.open(`/sources/${r.id}`, "_self") },
         });
@@ -199,11 +213,16 @@ export function KciSearch({
         <CardHeader>
           <CardTitle>1. KCI에서 선행연구 찾기</CardTitle>
           <CardDescription>
-            {apiReady
-              ? "설정에 넣은 KCI API 키로 검색해요. 결과에서 ‘라이브러리에 저장’을 누르면 출처가 자동으로 들어가요."
-              : online
-                ? "온라인에서는 KCI 키를 쓸 수 없어서, KCI 검색 결과를 새 탭에서 열어 드려요. 마음에 드는 논문의 주소를 복사해 아래 2번에 붙여 넣으세요."
-                : "KCI API 키가 아직 없어서, KCI 검색 결과를 새 탭에서 열어 드려요. 마음에 드는 논문의 주소를 복사해 아래 2번에 붙여 넣으세요. (키는 설정 → KCI 연결에서 넣어요)"}
+            {apiReady ? (
+              "앱 안에서 KCI 논문을 검색해요. 결과의 ‘내 자료에 추가’를 누르면 서지 정보·초록이 내 자료로 들어가요 (이미 있는 논문은 ‘이미 있음’)."
+            ) : (
+              <>
+                <b className="text-destructive">KCI 키를 설정하세요.</b>{" "}
+                {online
+                  ? "관리자가 버셀 환경 변수 KCI_API_KEY 를 넣으면 여기서 바로 검색돼요. 지금은 KCI 검색 결과를 새 탭에서 열어 드려요 — 논문 주소를 복사해 아래 2번에 붙여 넣으세요."
+                  : "설정 → KCI 연결에서 키를 넣으면 여기서 바로 검색돼요. 지금은 KCI 검색 결과를 새 탭에서 열어 드려요 — 논문 주소를 복사해 아래 2번에 붙여 넣으세요."}
+              </>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -268,23 +287,32 @@ export function KciSearch({
                         />
                       )}
                       <div className="min-w-0 flex-1">
-                        <a href={a.url} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline">
-                          {a.title}
-                        </a>
+                        <p className="font-medium">{a.title}</p>
                         <p className="text-xs text-muted-foreground">
-                          {a.authors || "저자 미상"} · {a.journal} {a.volume}
-                          {a.issue && `(${a.issue})`} · {a.year}
+                          {a.authors || "저자 미상"} · {a.journal || "학술지 미상"} {a.volume}
+                          {a.issue && `(${a.issue})`} · {a.year || "연도 미상"}
                         </p>
                       </div>
+                      {(a.kciId || a.url) && (
+                        <a
+                          href={a.kciId ? kciView(a.kciId) : a.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground"
+                        >
+                          <ExternalLink className="size-3.5" />
+                          KCI에서 보기
+                        </a>
+                      )}
                       {done ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-success">
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs text-success">
                           <CheckCircle2 className="size-4" />
-                          저장됨
+                          이미 있음
                         </span>
                       ) : (
-                        <Button size="sm" variant="outline" onClick={() => save(a)} disabled={!!busy}>
+                        <Button size="sm" variant="outline" className="shrink-0" onClick={() => save(a)} disabled={!!busy}>
                           {busy === `save-${a.kciId || a.title}` ? <Loader2 className="animate-spin" /> : <Save />}
-                          라이브러리에 저장
+                          내 자료에 추가
                         </Button>
                       )}
                     </li>
