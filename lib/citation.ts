@@ -59,3 +59,23 @@ export function citeInText<T extends Pick<ThesisDoc, "body" | "footnotes">>(doc:
   });
   return { ...doc, body };
 }
+
+/**
+ * 학교 논문양식(논문양식.hwpx) 그대로: 자료가 달린 각주의 글을 짧은 인용 "저자(연도:쪽) 참고." 로 바꾼 원고.
+ * 예) 강병규(2006:120) 참고. / 吕叔湘(1999:33) 참고. — 쪽은 각주 글에 ‘120쪽’·‘p. 120’ 이 있을 때만.
+ * 각주 글에 ‘인용’ 이 있으면 "인용." 으로. 자료 없는 설명 각주는 그대로. 원고(저장된 각주)는 바꾸지 않고 출력에서만.
+ */
+export function shortNotes<T extends Pick<ThesisDoc, "footnotes">>(doc: T, sources: CiteSource[]): T {
+  const byId = new Map(sources.map((s) => [s.id, s]));
+  return {
+    ...doc,
+    footnotes: doc.footnotes.map((f) => {
+      if (!f.sourceId) return f;
+      const s = byId.get(f.sourceId);
+      const page = citePage(f.text);
+      const year = s?.bib?.year?.trim() || NEED;
+      const verb = /인용/.test(f.text) ? "인용" : "참고";
+      return { ...f, text: `${citeAuthor(s?.bib?.authors)}(${year}${page ? `:${page}` : ""}) ${verb}.` };
+    }),
+  };
+}

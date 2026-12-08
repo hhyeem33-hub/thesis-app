@@ -15,7 +15,7 @@ export const PICK_KINDS: DocKind[] = ["journal", "thesis", "doctor"];
 /** 학위논문(석사·박사)인지 — 표지·국문초록·목차 쪽을 따로 둠 */
 export const isThesisKind = (kind?: string) => kind === "thesis" || kind === "doctor";
 /** 출력 양식 기본값: 학위논문(석사·박사) → 학위논문 양식, 나머지 → 학술지 양식 */
-export const paperFormOf = (kind?: string): "journal" | "thesis" => (isThesisKind(kind) ? "thesis" : "journal");
+/** 출력 양식: 글 종류와 상관없이 학교 논문양식(논문양식.hwpx) 하나 */
 
 /**
  * 글 종류를 고르면 처음 채워지는 기본값 (모두 나중에 바꿀 수 있음).
@@ -151,7 +151,8 @@ export const STAGE_HINT: Record<Stage, string> = {
 };
 
 /** 목차 기본값: 학술지(작은 ＜목 차＞ 표)·학위논문은 켬, 연구보고서만 끔 */
-export const tocDefault = (doc: { plan?: { kind: string } }) => doc.plan?.kind !== "report";
+/** 목차(＜목  차＞ 표)는 학교 양식에 있으니 기본으로 넣음 (글 종류와 상관없이) */
+export const tocDefault = (doc: { plan?: { kind: string } }) => Boolean(doc);
 
 // ── 분량: 학술지 A4 쪽수 어림 ─────────────────────────────────────────────────────
 /** 학술지 A4 한 쪽에 들어가는 본문 글자 수 (어림) */

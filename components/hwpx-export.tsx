@@ -21,14 +21,12 @@ export async function downloadHwpx(
   projectId: string,
   templateId: string,
   lineSpacing = 0,
-  toc?: boolean,
-  /** journal = 학술지 양식 · thesis = 학위논문 양식 */
-  form?: "journal" | "thesis"
+  toc?: boolean
 ): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   const res = await fetch("/api/hwpx/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, templateId: templateId || null, lineSpacing: lineSpacing || null, toc, form }),
+    body: JSON.stringify({ projectId, templateId: templateId || null, lineSpacing: lineSpacing || null, toc }),
   });
   if (!res.ok) {
     const { error } = (await res.json()) as { error: string };

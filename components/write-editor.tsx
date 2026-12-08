@@ -52,7 +52,7 @@ import {
 } from "@/lib/bib";
 import type { AiDraftRecord, Bib, DocVersion, Footnote, Source, ThesisDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { tableCaption } from "@/lib/export-doc";
+import { MYEONGJO_CSS, tableCaption } from "@/lib/export-doc";
 import { missingBib } from "@/lib/writing";
 import { parseTable } from "@/lib/table";
 
@@ -78,7 +78,7 @@ function Need({ text }: { text: string }) {
   );
 }
 
-/** 본문 미리보기: 1. / 1.1. / 1.1.1 번호, 각주 위첨자 */
+/** 본문 미리보기 — 학교 논문양식 모양: 제목 가운데 · 장 1. 가운데 / 절 1.1. · 목 1.1.1 왼쪽 · 명조 양쪽 정렬 첫 줄 들여쓰기, 각주 위첨자 */
 function Preview({ doc, references }: { doc: Pick<ThesisDoc, "title" | "body" | "footnotes">; references: string[] }) {
   const numbers = footnoteNumbers(doc.body);
   const fnText = new Map(doc.footnotes.map((f) => [f.id, f.text]));
@@ -96,8 +96,8 @@ function Preview({ doc, references }: { doc: Pick<ThesisDoc, "title" | "body" | 
       )
     );
   return (
-    <article className="flex flex-col gap-3 font-serif text-[15px] leading-8">
-      <h2 className="text-center font-heading text-xl font-bold">{doc.title || "(제목 없음)"}</h2>
+    <article className="flex flex-col gap-1 text-[15px] leading-[1.8]" style={{ fontFamily: MYEONGJO_CSS }}>
+      <h2 className="mb-3 text-center text-xl font-bold">{doc.title || "(제목 없음)"}</h2>
       {blocks.map((b, i) => {
         const h = b.match(/^(#{1,3})\s+(.+)$/);
         if (h && !b.includes("\n")) {
@@ -106,7 +106,7 @@ function Preview({ doc, references }: { doc: Pick<ThesisDoc, "title" | "body" | 
           for (let k = level + 1; k < 3; k++) count[k] = 0;
           const num = count.slice(0, level + 1).join(".") + (level < 2 ? "." : "");
           return (
-            <p key={i} className={cn("font-heading font-bold", level === 0 ? "mt-4 text-lg" : "mt-2")}>
+            <p key={i} className={cn("font-bold", level === 0 ? "mt-6 mb-2 text-center text-lg" : level === 1 ? "mt-3 text-base" : "mt-2")}>
               {num} {h[2]}
             </p>
           );
@@ -117,7 +117,7 @@ function Preview({ doc, references }: { doc: Pick<ThesisDoc, "title" | "body" | 
           tableNo++;
           return (
             <div key={i} className="flex flex-col gap-3">
-              {t.before && <p className="indent-4">{withMarks(t.before)}</p>}
+              {t.before && <p className="indent-4 text-justify">{withMarks(t.before)}</p>}
               <table className="w-full border-collapse font-sans text-sm leading-6">
                 <caption className="mb-1 caption-top text-center font-heading font-bold">
                   {tableCaption({ no: tableNo, caption: t.caption })}
@@ -147,7 +147,7 @@ function Preview({ doc, references }: { doc: Pick<ThesisDoc, "title" | "body" | 
           );
         }
         return (
-          <p key={i} className="indent-4">
+          <p key={i} className="indent-4 text-justify">
             {withMarks(b.replace(/\n/g, " "))}
           </p>
         );
@@ -163,7 +163,7 @@ function Preview({ doc, references }: { doc: Pick<ThesisDoc, "title" | "body" | 
       )}
       {references.length > 0 && (
         <section className="mt-4">
-          <p className="text-center font-heading font-bold">참고문헌</p>
+          <p className="mb-1 text-center font-bold">참고문헌</p>
           {references.map((r, i) => (
             <p key={i} className="pl-6 -indent-6 text-sm leading-6">
               <Need text={r} />

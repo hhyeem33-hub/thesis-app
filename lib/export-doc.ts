@@ -1,5 +1,5 @@
 import { footnoteNumbers, MARK_RE, NEED } from "./bib";
-import { citeInText } from "./citation";
+import { shortNotes } from "./citation";
 import { parseTable } from "./table";
 import type { Bib, Footnote, Source, ThesisDoc } from "./types";
 
@@ -67,9 +67,10 @@ export function outline(
   references: string[],
   opts: { toc?: boolean; form?: PaperForm; sources?: (Pick<Source, "id" | "title"> & { bib?: Bib | null })[] } = {}
 ): Outline {
-  const form: PaperForm = opts.form ?? "thesis";
-  // 학술지 양식: 자료 각주 → 본문 인용 (저자 연도:쪽). 참고문헌은 바꾸기 전 원고로 만든 것을 그대로 받는다
-  const doc = form === "journal" && opts.sources ? citeInText(doc0, opts.sources) : doc0;
+  // 글 종류와 상관없이 학교 논문양식(논문양식.hwpx) 하나: 표지·초록 없음, 자료 각주 = "저자(연도:쪽) 참고."
+  // 참고문헌은 바꾸기 전 원고로 만든 것을 그대로 받는다. opts.form 은 예전 호출 호환용(무시)
+  const form: PaperForm = "journal";
+  const doc = opts.sources ? shortNotes(doc0, opts.sources) : doc0;
   const numbers = footnoteNumbers(doc.body);
   const fnText = new Map(doc.footnotes.map((f) => [f.id, f.text]));
   const notes: string[] = [];
@@ -113,17 +114,18 @@ export function outline(
     title: doc.title.trim() || NEED,
     author: doc.author.trim(),
     affiliation: doc.affiliation.trim(),
-    abstract: doc.abstract?.trim() ?? "",
-    keywords: doc.keywords?.trim() ?? "",
+    // 초록·주제어는 원고에만 남기고 출력에는 넣지 않는다 (학교 양식에 없음)
+    abstract: "",
+    keywords: "",
     blocks,
     notes,
     references,
     toc: !!opts.toc,
     form,
-    abstractEn: doc.abstractEn?.trim() ?? "",
-    keywordsEn: doc.keywordsEn?.trim() ?? "",
-    abstractZh: doc.abstractZh?.trim() ?? "",
-    keywordsZh: doc.keywordsZh?.trim() ?? "",
+    abstractEn: "",
+    keywordsEn: "",
+    abstractZh: "",
+    keywordsZh: "",
   };
 }
 

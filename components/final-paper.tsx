@@ -8,13 +8,15 @@ import { markDocStage } from "@/app/write-actions";
 import { FinalExport } from "@/components/final-export";
 import { Button } from "@/components/ui/button";
 import { buildReferences } from "@/lib/bib";
-import { foreignAbstracts, MYEONGJO_CSS, outline, tableCaption, tocLines, type Block, type PaperForm, type Parts } from "@/lib/export-doc";
+import { MYEONGJO_CSS, outline, tableCaption, tocLines, type Block, type Parts } from "@/lib/export-doc";
 import type { Bib, Source, ThesisDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { chapterChars, DOC_KIND_LABEL, missingBib, paperFormOf, tocDefault } from "@/lib/writing";
+import { chapterChars, DOC_KIND_LABEL, missingBib, tocDefault } from "@/lib/writing";
 
 // 최종 원고 화면 (/final): 글쓰기에 저장된 원고만으로 A4 학술 논문 모양을 그린다. 내용은 하나도 만들어 넣지 않는다.
-// 학교 양식: 장 1. / 절 1.1. / 목 1.1.1 (아라비아 숫자) · 명조 10pt 180% · 학술지 = 본문 인용, 학위논문 = 표지·초록·목차 쪽 + 각주
+// 글 종류(학술지·석사·박사)와 상관없이 학교 논문양식(논문양식.hwpx) 하나: 제목 14pt 가운데 → 이름 11.5pt 오른쪽＊＊ →
+// 작은 ＜목  차＞ 표(장만) → 본문(장 1. 13pt 가운데 / 절 1.1. 11pt / 목 1.1.1 10pt · 10pt 180% 양쪽 정렬) → 참고문헌 9pt 내어쓰기.
+// 표지·국문초록은 양식에 없어서 출력에서 뺌(원고의 초록 칸은 그대로). 자료 각주 = "저자(연도:쪽) 참고."
 
 type PaperSource = Pick<Source, "id" | "title" | "origin" | "type"> & { bib?: Bib | null };
 
@@ -88,12 +90,9 @@ export function FinalPaper({
   online: boolean;
 }) {
   const refs = buildReferences(doc, sources);
-  // 양식: 글 종류가 학위논문(석사·박사)이면 학위논문 양식, 나머지는 학교 학술지 양식
-  const [form, setForm] = useState<PaperForm>(() => paperFormOf(doc.plan?.kind));
-  const journal = form === "journal";
-  // 목차: 학술지 = 작은 ＜목 차＞ 표(장만), 학위논문 = 목차 쪽. 연구보고서만 기본으로 끔
+  // 목차: 제목·이름 아래 작은 ＜목  차＞ 표(장만), 기본 넣음
   const [toc, setToc] = useState(() => tocDefault(doc));
-  const o = outline(doc, refs.map((r) => r.text), { toc, form, sources });
+  const o = outline(doc, refs.map((r) => r.text), { toc, sources });
   const chs = chapters(o.blocks);
   const written = chapterChars(doc.body);
   const byId = new Map(sources.map((s) => [s.id, s]));
@@ -101,48 +100,17 @@ export function FinalPaper({
   const [finalAt, setFinalAt] = useState(doc.marks?.finalAt);
   const [marking, startMark] = useTransition();
   const lines = tocLines(o);
-  const star = journal ? "＊＊" : "＊";
-  const foreign = foreignAbstracts(o);
+  const star = "＊＊";
 
-  const abstractBlock = (
-    <section className={cn("mt-8 text-[9.5pt] leading-[1.8]", !journal && "paper-break mt-0")}>
-      <h2 className="mb-2 text-center text-[11pt] font-bold tracking-[0.4em]">국문초록</h2>
-      {o.abstract ? (
-        o.abstract.split(/\n\s*\n/).map((p, i) => (
-          <p key={i} className="indent-[10pt] text-justify">
-            {marked(p.replace(/\n/g, " "))}
-          </p>
-        ))
-      ) : (
-        <p className="text-center">{marked("[보완 필요] 국문초록")}</p>
-      )}
-      <p className="mt-3">
-        <b>주제어</b> : {o.keywords ? o.keywords.split(/[,，]/).map((k) => k.trim()).filter(Boolean).join(", ") : marked("[보완 필요]")}
-      </p>
-    </section>
-  );
-
+  // 학교 양식의 작은 테두리 표 — 장 제목만
   const tocBlock =
     toc && lines.length > 0 ? (
-      journal ? (
-        // 학술지: 작은 테두리 표 — 장 제목만
-        <nav className="mx-auto mt-6 w-fit min-w-[55mm] max-w-[100mm] border border-black/70 px-4 py-2 text-[9pt] leading-[1.6]" aria-label="목차">
-          <p className="mb-1 text-center text-[10pt] font-bold whitespace-pre">＜목  차＞</p>
-          {lines.map((l, i) => (
-            <p key={i}>{marked([l.num, l.text].filter(Boolean).join(" "))}</p>
-          ))}
-        </nav>
-      ) : (
-        // 학위논문: 목차 쪽 (장 굵게 / 절 한 칸 / 목 두 칸)
-        <nav className="paper-break text-[10pt] leading-[1.9]" aria-label="목차">
-          <h2 className="mb-4 text-center text-[13pt] font-bold tracking-[0.6em]">목 차</h2>
-          {lines.map((l, i) => (
-            <p key={i} className={cn(l.level === 0 ? "mt-1 font-bold" : l.level === 1 ? "pl-[1.5em]" : "pl-[3em]")}>
-              {marked([l.num.replace(/\.$/, l.level === 0 ? "." : ""), l.text].filter(Boolean).join(" "))}
-            </p>
-          ))}
-        </nav>
-      )
+      <nav className="mx-auto mt-6 w-fit min-w-[55mm] max-w-[100mm] border border-black/70 px-4 py-2 text-[9pt] leading-[1.6]" aria-label="목차">
+        <p className="mb-1 text-center text-[10pt] font-bold whitespace-pre">＜목  차＞</p>
+        {lines.map((l, i) => (
+          <p key={i}>{marked([l.num, l.text].filter(Boolean).join(" "))}</p>
+        ))}
+      </nav>
     ) : null;
 
   return (
@@ -150,12 +118,11 @@ export function FinalPaper({
       {/* 인쇄할 때는 이 종이만 나오게. 학교 양식: A4 · 위 20mm · 아래 15mm · 좌우 30mm */}
       <style>{`
         @page { size: A4; margin: 20mm 30mm 15mm; @bottom-center { content: counter(page); font-family: serif; font-size: 9pt; color: #444; } }
-        #final-paper .paper-break { border-top: 1px dashed rgba(0,0,0,.25); margin-top: 3rem; padding-top: 2.5rem; }
         @media print {
           body * { visibility: hidden !important; }
           #final-paper, #final-paper * { visibility: visible !important; }
           #final-paper { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
-          #final-paper .paper-break { break-before: page; border-top: 0; margin-top: 0; padding-top: 0; }
+          #final-paper .page-break { break-before: page; margin-top: 0; }
           .no-print { display: none !important; }
         }
       `}</style>
@@ -172,16 +139,8 @@ export function FinalPaper({
           online={online}
           disabled={empty}
           toc={toc}
-          form={form}
           sources={sources}
         />
-        <div className="inline-flex rounded-lg border p-0.5" role="group" aria-label="양식">
-          {(["journal", "thesis"] as const).map((f) => (
-            <Button key={f} size="sm" variant={form === f ? "secondary" : "ghost"} onClick={() => setForm(f)}>
-              {f === "journal" ? "학술지 양식" : "학위논문 양식"}
-            </Button>
-          ))}
-        </div>
         <label className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm">
           <input type="checkbox" checked={toc} onChange={(e) => setToc(e.target.checked)} />
           목차
@@ -206,9 +165,7 @@ export function FinalPaper({
         </span>
       </div>
       <p className="no-print -mt-2 text-xs text-muted-foreground">
-        {journal
-          ? "학술지 양식: A4 · 여백 위20·아래15·좌우30mm · 명조 · 제목 14pt 가운데 · 이름 11.5pt 오른쪽＊＊ · 작은 ＜목 차＞ 표(장만) · 장 13pt 가운데 / 절 11pt / 목 10pt · 본문 10pt 양쪽 정렬 180% · 본문 인용 (저자 연도:쪽) · 참고문헌 9pt 내어쓰기"
-          : "학위논문 양식: 표지 → 국문초록 → 목차 → 본문 (쪽마다 나눔, 점선 = 새 쪽) · 번호 1. / 1.1. / 1.1.1 · 출처는 각주 · 영문·중문 초록은 참고문헌 뒤"}
+        학교 논문양식(논문양식.hwpx): A4 · 여백 위20·아래15·좌우30mm · 한양신명조 · 제목 14pt 가운데 · 이름 11.5pt 오른쪽＊＊ · 작은 ＜목  차＞ 표(장만) · 장 13pt 가운데 / 절 11pt / 목 10pt · 본문 10pt 양쪽 정렬 180% · 출처 각주 “저자(연도:쪽) 참고.” · 참고문헌 9pt 내어쓰기 · 표지·초록은 넣지 않음(원고에는 그대로)
       </p>
 
       {empty ? (
@@ -224,33 +181,13 @@ export function FinalPaper({
             className="mx-auto w-full max-w-[210mm] bg-white px-[14.3%] pt-[9.5%] pb-[7%] text-[10pt] text-[#111] shadow-lg ring-1 ring-black/10"
             style={{ fontFamily: MYEONGJO_CSS, lineHeight: 1.8 }}
           >
-            {journal ? (
-              <>
-                {/* 학술지: 제목 14pt 가운데 · 이름 11.5pt 오른쪽 + ＊＊ */}
-                <h1 className="text-center text-[14pt] leading-snug font-bold break-keep">{doc.title.trim() ? marked(doc.title) : marked("[보완 필요] 논문 제목")}</h1>
-                <p className="mt-4 text-right text-[11.5pt]">
-                  {doc.author.trim() || marked("[보완 필요] 저자")}
-                  {doc.affiliation.trim() && <sup className="text-[0.7em]">{star}</sup>}
-                </p>
-                {tocBlock}
-                {abstractBlock}
-              </>
-            ) : (
-              <>
-                {/* 학위논문: 표지 쪽 */}
-                <section className="flex min-h-[200mm] flex-col items-center justify-center gap-10 text-center">
-                  <h1 className="text-[18pt] leading-snug font-bold break-keep">{doc.title.trim() ? marked(doc.title) : marked("[보완 필요] 논문 제목")}</h1>
-                  <p className="text-[12pt] tracking-[0.2em]">한국외국어대학교 대학원</p>
-                  <p className="text-[12pt]">
-                    {doc.author.trim() || marked("[보완 필요] 저자")}
-                    {doc.affiliation.trim() && <sup className="text-[0.7em]">{star}</sup>}
-                  </p>
-                  {doc.plan && <p className="font-sans text-[8pt] text-black/40 no-print">{DOC_KIND_LABEL[doc.plan.kind]}</p>}
-                </section>
-                {abstractBlock}
-                {tocBlock}
-              </>
-            )}
+            {/* 제목 14pt 가운데 · 이름 11.5pt 오른쪽 + ＊＊ · ＜목  차＞ */}
+            <h1 className="text-center text-[14pt] leading-snug font-bold break-keep">{doc.title.trim() ? marked(doc.title) : marked("[보완 필요] 논문 제목")}</h1>
+            <p className="mt-4 text-right text-[11.5pt]">
+              {doc.author.trim() || marked("[보완 필요] 저자")}
+              {doc.affiliation.trim() && <sup className="text-[0.7em]">{star}</sup>}
+            </p>
+            {tocBlock}
 
             {/* 본문: 장마다 */}
             {chs.map((ch, ci) => {
@@ -258,7 +195,7 @@ export function FinalPaper({
               const goal = ch.no && doc.plan ? doc.plan.targets[ch.no - 1] : undefined;
               const chars = ch.no ? written[ch.no - 1]?.chars : undefined;
               return (
-                <section key={ci} className={cn("mt-10", !journal && ci === 0 && "paper-break")}>
+                <section key={ci} className="mt-10">
                   {ch.no > 0 && (
                     <h2 className="relative mb-3 text-center text-[13pt] font-bold">
                       {ch.no}. {marked(ch.title)}
@@ -317,7 +254,7 @@ export function FinalPaper({
                       );
                     })}
                   </div>
-                  {/* 이 장의 각주 (학술지 양식은 출처 각주가 본문 인용으로 바뀌어 설명 각주만 남음) */}
+                  {/* 이 장의 각주 (자료 각주는 "저자(연도:쪽) 참고.") */}
                   {(ids.length > 0 || (ci === 0 && doc.affiliation.trim())) && (
                     <aside className="mt-4 text-[8.5pt] leading-[1.6] before:mb-1.5 before:block before:w-2/5 before:border-t before:border-black/60 before:content-['']">
                       {ci === 0 && doc.affiliation.trim() && (
@@ -338,7 +275,7 @@ export function FinalPaper({
             })}
 
             {/* 참고문헌 (새 쪽 · 가운데 제목 · 9pt 내어쓰기 · 국문→중문→영문) */}
-            <section className="paper-break mt-14">
+            <section className="page-break mt-14">
               <h2 className="mb-4 text-center text-[13pt] font-bold tracking-[0.4em]">참고문헌</h2>
               {refs.length === 0 ? (
                 <p className="text-center text-[9pt] text-black/50">글쓰기에서 ‘자료로 각주’로 출처를 달면 여기에 모여요.</p>
@@ -361,26 +298,6 @@ export function FinalPaper({
                 </div>
               )}
             </section>
-
-            {/* 영문·중문 초록 (있을 때만, 새 쪽) */}
-            {foreign.map((a) => (
-              <section key={a.title} className="paper-break mt-14 text-[10pt]">
-                <h2 className="mb-3 text-center text-[13pt] font-bold">{a.title}</h2>
-                {a.text
-                  .split(/\n\s*\n/)
-                  .filter((p) => p.trim())
-                  .map((p, i) => (
-                    <p key={i} className="indent-[10pt] text-justify">
-                      {marked(p.replace(/\n/g, " "))}
-                    </p>
-                  ))}
-                {a.kw && (
-                  <p className="mt-3">
-                    <b>{a.kwLabel}</b> : {a.kw}
-                  </p>
-                )}
-              </section>
-            ))}
 
             {doc.plan && (
               <p className="no-print mt-10 border-t pt-2 text-right font-sans text-[8pt] text-black/45 tabular-nums">
