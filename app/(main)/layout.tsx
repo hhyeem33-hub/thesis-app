@@ -7,7 +7,7 @@ import { isGuest } from "@/lib/auth";
 import { ONLINE } from "@/lib/online";
 import { connection } from "next/server";
 import { SidebarAccount, SidebarAccountSkeleton } from "@/components/sidebar-account";
-import { SectionTabs } from "@/components/section-tabs";
+import { NextStepButton, SectionTabs } from "@/components/section-tabs";
 import { SidebarProjectPicker } from "@/components/sidebar-project-picker";
 import { pickProject } from "@/lib/current-project";
 import { getHiddenProjectIds } from "@/lib/hidden-projects";
@@ -73,6 +73,9 @@ export default function MainLayout({ children }: LayoutProps<"/">) {
               <SectionTabs />
             </Suspense>
             {children}
+            <Suspense fallback={null}>
+              <NextStepButton />
+            </Suspense>
           </div>
         </main>
       </SidebarInset>

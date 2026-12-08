@@ -91,28 +91,30 @@ async function DashboardContent() {
   const needs = (doc?.body.match(/\[보완 필요\]/g) ?? []).length;
   const feedbackLeft = (doc?.feedback ?? []).filter((f) => !f.doneAt).length;
 
-  // 작업 흐름 4단계 (끝났는지)
+  // 작업 흐름 5단계 (끝났는지) — 사이드바 ①~⑤ 메뉴와 같은 순서
+  const designed = !!(research?.purpose && research.questions.length) && !!doc?.outlinePlan?.approvedAt;
   const flow = [
-    { title: "자료 수집", href: "/sources/new", done: mine.length >= 10, note: `자료 ${mine.length}개` },
-    { title: "자료 분석", href: "/sources", done: mine.length > 0 && decided === mine.length, note: `분석 완료 ${decided}/${mine.length}` },
-    { title: "AI 집필", href: "/write?step=outline", done: pages >= bodyGoal || !!doc?.marks?.finalAt, note: `본문 ${pages}/${bodyGoal}쪽` },
-    { title: "출력", href: "/write?step=export", done: !!doc?.marks?.formatAt, note: doc?.marks?.formatAt ? "내보냄" : "아직" },
+    { title: "① 연구 설계", href: "/research", done: designed, note: doc?.outlinePlan?.approvedAt ? "목차 승인" : "주제·목차" },
+    { title: "② 자료 수집", href: "/sources/new", done: mine.length >= 10, note: `자료 ${mine.length}개` },
+    { title: "③ 자료 분석", href: "/sources", done: mine.length > 0 && decided === mine.length, note: `분석 ${decided}/${mine.length}` },
+    { title: "④ 챕터 집필", href: "/write", done: pages >= bodyGoal || !!doc?.marks?.finalAt, note: `본문 ${pages}/${bodyGoal}쪽` },
+    { title: "⑤ 통합 집필", href: "/final", done: !!doc?.marks?.formatAt, note: doc?.marks?.formatAt ? "내보냄" : "초록·출력" },
   ];
   const current = flow.findIndex((f) => !f.done);
 
   // 다음에 할 일 하나 (위에서부터 차례로 첫 번째 안 한 것)
   const todo: { label: string; done: boolean; href: string }[] = [
     { label: "연구 주제·연구 질문 적기", done: !!(research?.purpose && research.questions.length), href: "/research" },
+    { label: "목차 승인", done: !!doc?.outlinePlan?.approvedAt, href: "/write?step=outline" },
     { label: `자료 10개 이상 모으기 (${mine.length}개)`, done: mine.length >= 10, href: "/sources/new" },
     { label: `AI 판단 받기 (남은 ${mine.length - judged}개)`, done: mine.length > 0 && judged === mine.length, href: "/classify" },
     { label: `채택·보류·제외 정하기 (남은 ${mine.length - decided}개)`, done: mine.length > 0 && decided === mine.length, href: "/sources" },
     { label: `채택 자료 원문 PDF 연결 (없음 ${adoptedNoPdf}개)`, done: adopted.length > 0 && adoptedNoPdf === 0, href: "/originals" },
-    { label: "목차 승인", done: !!doc?.outlinePlan?.approvedAt, href: "/write?step=outline" },
-    { label: "국문초록·주제어", done: !!(doc?.abstract?.trim() && doc?.keywords?.trim()), href: "/write?step=abstract" },
     { label: `본문 ${bodyGoal}쪽 채우기 (${pages}쪽)`, done: pages >= bodyGoal, href: "/write" },
     { label: `[보완 필요] 채우기 (${needs}곳)`, done: chars > 0 && needs === 0, href: "/write" },
     { label: "AI 검토", done: !!doc?.review, href: "/write?step=review" },
     { label: "최종 원고 확인", done: !!doc?.marks?.finalAt, href: "/final" },
+    { label: "국문초록·주제어", done: !!(doc?.abstract?.trim() && doc?.keywords?.trim()), href: "/write?step=abstract" },
     { label: "출력 (PDF·DOCX·HWPX)", done: !!doc?.marks?.formatAt, href: "/write?step=export" },
     ...(doc?.feedback?.length ? [{ label: `교수님 피드백 반영 (남은 ${feedbackLeft}개)`, done: feedbackLeft === 0, href: "/write?step=feedback" }] : []),
   ];
@@ -163,7 +165,7 @@ async function DashboardContent() {
 
   return (
     <>
-      <PageHeader title="대시보드" description={project.name} />
+      <PageHeader title="대시보드" description={`${project.name} · 지금 ${current < 0 ? "모든 단계 완료" : `${current + 1}단계 ${flow[current].title.slice(2)}`}`} />
 
       <nav aria-label="작업 흐름" className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-card p-2">
         {flow.map((f, i) => (

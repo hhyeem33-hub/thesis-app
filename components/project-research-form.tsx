@@ -121,7 +121,7 @@ export function ProjectResearchForm({ projectId, initial }: { projectId: string;
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-outline">목차 (/ 로 구분 · AI 집필 ① 목차에서 승인하면 여기로 들어와요)</Label>
+              <Label htmlFor="r-outline">목차 (/ 로 구분 · 목차 짜기 탭에서 승인하면 여기로 들어와요)</Label>
               <Input
                 id="r-outline"
                 value={outline}

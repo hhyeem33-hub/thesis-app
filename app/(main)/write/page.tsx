@@ -19,12 +19,13 @@ import { outlineHeadings } from "@/lib/writing";
 
 type Step = WriteStep | "outline";
 const STEPS: Record<Step, { title: string; note: string }> = {
-  outline: { title: "① 목차", note: "AI 비평 → 내 의견 → AI 수정 → 승인" },
-  abstract: { title: "② 국문초록·주제어", note: "본문을 근거로 AI 초안을 받아요." },
-  chapters: { title: "③ 장별 집필", note: "채택 자료만 근거로 장마다 써요." },
-  review: { title: "④ AI 검토", note: "중복 · 계획형 문장 · 근거 없는 주장" },
-  export: { title: "⑥ 출력", note: "PDF · DOCX · HWPX로 내보내요." },
-  feedback: { title: "⑦ 교수님 피드백 반영", note: "고칠 목록으로 나눠 하나씩 반영해요." },
+  // 메뉴(2026-12-08): 목차 = ① 연구 설계, 장별 집필·AI 검토 = ④ 챕터 집필, 초록·출력 = ⑤ 통합 집필 (주소는 예전 그대로)
+  outline: { title: "목차 짜기", note: "AI 비평 → 내 의견 → AI 수정 → 승인 (승인하면 연구 설정 목차로)" },
+  abstract: { title: "국문초록·주제어", note: "모든 장을 합친 본문을 근거로 AI 초안을 받아요." },
+  chapters: { title: "장별 집필", note: "장을 골라 채택 자료만 근거로 써요." },
+  review: { title: "AI 검토", note: "중복 · 계획형 문장 · 근거 없는 주장" },
+  export: { title: "출력", note: "학교 논문양식(논문양식.hwpx)으로 PDF · DOCX · HWPX 내보내기" },
+  feedback: { title: "교수님 피드백 반영", note: "고칠 목록으로 나눠 하나씩 반영해요." },
 };
 const stepOf = (s?: string): Step => (s && s in STEPS ? (s as Step) : "chapters");
 

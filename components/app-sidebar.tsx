@@ -2,10 +2,10 @@
 
 import { Suspense } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { FilePlus2, LayoutDashboard, Library, PenTool, Target, type LucideIcon } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { BookOpenCheck, Compass, FilePlus2, LayoutDashboard, Library, PenTool, Settings, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/logo";
-import { SECTIONS, sectionOf } from "@/lib/sections";
+import { CIRCLED, SECTIONS, sectionOf } from "@/lib/sections";
 import {
   Sidebar,
   SidebarContent,
@@ -20,10 +20,12 @@ import {
 
 const ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
+  design: Compass,
   collect: FilePlus2,
   analyze: Library,
-  write: PenTool,
-  settings: Target,
+  chapter: PenTool,
+  compose: BookOpenCheck,
+  settings: Settings,
 };
 
 /** picker: 위쪽 프로젝트 고르기, footer: 아래 계정·연결 상태 — 서버에서 그려서 넘겨준다 */
@@ -48,7 +50,7 @@ export function AppSidebar({ picker, footer }: { picker?: React.ReactNode; foote
 }
 
 function ActiveSidebarNav() {
-  return <SidebarNav active={sectionOf(usePathname())?.key} />;
+  return <SidebarNav active={sectionOf(usePathname(), useSearchParams().get("step"))?.key} />;
 }
 
 function SidebarNav({ active }: { active: string | undefined }) {
@@ -56,18 +58,20 @@ function SidebarNav({ active }: { active: string | undefined }) {
     <SidebarGroup className="pt-4">
       <SidebarGroupContent>
         <SidebarMenu>
-          {SECTIONS.map((s, i) => {
+          {SECTIONS.map((s) => {
             const Icon = ICONS[s.key];
             return (
-              <SidebarMenuItem key={s.key}>
+              <SidebarMenuItem key={s.key} className={s.key === "settings" ? "mt-4 border-t border-sidebar-border pt-4" : undefined}>
                 <SidebarMenuButton
                   isActive={active === s.key}
                   className="h-11 data-active:bg-ivory data-active:text-espresso data-active:shadow-[inset_3px_0_0_var(--espresso)] data-active:[&_svg]:text-orange"
                   render={<Link href={s.href} />}
                 >
                   <Icon />
-                  <span>{s.title}</span>
-                  {i > 0 && i < 4 && <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">{i}</span>}
+                  <span>
+                    {s.num ? `${CIRCLED[s.num]} ` : ""}
+                    {s.title}
+                  </span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             );
