@@ -4,65 +4,83 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* 주제 색 (보낸 사진 색감: 주황 상자 · 캐러멜 가죽 · 브러시드 골드 장식 · 짙은 에스프레소 매장 · 따뜻한 아이보리 조명)
-   바탕은 아이보리, 버튼·포인트는 주황, 보조는 캐러멜, 장식은 골드, 글씨·머리 띠·강조는 블랙(+밝은 아이보리). 다른 브랜드 이름·로고는 쓰지 않는다. */
+/* 주제 색 — 밀키 핑크 젤리 (docs/design-system.md)
+   바탕 밀키 화이트, 보조 베이비 핑크, 젤리 핑크·로즈 핑크 장식, 주 버튼은 흰 글씨가 읽히는 로즈 딥, 글씨는 짙은 모브 잉크.
+   예전 이름(--orange·--caramel·--gold·--espresso·--sand)은 새 색으로 이어 둬서 화면 코드는 그대로 새 색을 쓴다. */
 :root {
-  --brown: oklch(0.2 0.012 50);
-  --espresso: oklch(0.16 0.006 50);
-  --orange: oklch(0.7 0.19 47);
-  --caramel: oklch(0.68 0.11 62);
-  --gold: oklch(0.77 0.1 85);
-  --ivory: oklch(0.985 0.012 85);
-  --sand: oklch(0.95 0.03 75);
+  --milk: #fff7fa;
+  --baby: #f9dce7;
+  --jelly: #f3b9cf;
+  --rose: #e99bb9;
+  --rose-deep: #c2507f;
+  --mauve: #806174;
+  --ink: #3f2a37;
+  --lavender: #b9a0d8;
 
-  --background: var(--ivory);
-  --foreground: var(--brown);
-  --card: oklch(0.995 0.006 80);
-  --card-foreground: var(--brown);
-  --popover: oklch(0.995 0.006 80);
-  --popover-foreground: var(--brown);
-  --primary: var(--orange);
-  --primary-foreground: oklch(0.99 0.006 80);
-  --secondary: oklch(0.94 0.04 68);
-  --secondary-foreground: var(--brown);
-  --muted: oklch(0.95 0.022 72);
-  --muted-foreground: oklch(0.45 0.035 55);
-  --accent: oklch(0.93 0.05 72);
-  --accent-foreground: var(--brown);
-  --destructive: oklch(0.55 0.2 27);
-  --success: oklch(0.52 0.12 155);
-  --border: oklch(0.88 0.04 65);
-  --input: oklch(0.85 0.05 62);
-  --ring: var(--orange);
-  --chart-1: var(--orange);
-  --chart-2: var(--caramel);
-  --chart-3: var(--gold);
-  --chart-4: var(--espresso);
-  --chart-5: oklch(0.85 0.07 75);
-  --radius: 0.75rem;
-  /* 관련도 등급 색: 5 진한 주황 → 캐러멜 → 골드 → 1 연한 아이보리 */
-  --grade-5: oklch(0.58 0.18 42);
-  --grade-4: oklch(0.66 0.16 48);
-  --grade-3: oklch(0.62 0.1 60);
-  --grade-2: oklch(0.78 0.09 82);
-  --grade-1: oklch(0.91 0.04 80);
+  --brown: var(--ink);
+  --espresso: #4a3341;
+  --orange: var(--rose-deep);
+  --caramel: var(--rose);
+  --gold: #c9834f;
+  --ivory: #fffcf7;
+  --sand: var(--baby);
+
+  /* 젤리 움직임 곡선: 원래보다 살짝 넘쳤다가 돌아오는 스프링 */
+  --spring: cubic-bezier(0.34, 1.8, 0.5, 1);
+  --spring-soft: cubic-bezier(0.3, 1.35, 0.5, 1);
+  --glass: rgb(255 255 255 / 0.72);
+  --glass-border: rgb(233 155 185 / 0.28);
+  --soft-shadow: 0 10px 30px -18px rgb(128 97 116 / 0.45), 0 2px 6px -3px rgb(233 155 185 / 0.25);
+
+  --background: var(--milk);
+  --foreground: var(--ink);
+  --card: rgb(255 255 255 / 0.78);
+  --card-foreground: var(--ink);
+  --popover: rgb(255 249 252 / 0.94);
+  --popover-foreground: var(--ink);
+  --primary: var(--rose-deep);
+  --primary-foreground: #fff;
+  --secondary: var(--baby);
+  --secondary-foreground: var(--ink);
+  --muted: #fcecf2;
+  --muted-foreground: var(--mauve);
+  --accent: #fbe3ec;
+  --accent-foreground: var(--ink);
+  --destructive: #d23d4e;
+  --success: #3d9670;
+  --border: #f1d3df;
+  --input: #ebc3d3;
+  --ring: var(--rose);
+  --chart-1: var(--rose-deep);
+  --chart-2: var(--rose);
+  --chart-3: var(--jelly);
+  --chart-4: var(--mauve);
+  --chart-5: var(--lavender);
+  --radius: 0.875rem;
+  /* 관련도 등급 색: 5 로즈 딥 → 1 베이비 핑크 */
+  --grade-5: #b8457a;
+  --grade-4: #d86b98;
+  --grade-3: var(--rose);
+  --grade-2: var(--jelly);
+  --grade-1: var(--baby);
   /* 여러 항목을 나눌 때 쓰는 색 */
-  --cat-1: var(--orange);
-  --cat-2: var(--caramel);
+  --cat-1: var(--rose-deep);
+  --cat-2: var(--rose);
   --cat-3: var(--gold);
-  --cat-4: oklch(0.35 0.03 50);
-  --cat-5: oklch(0.8 0.08 65);
-  --cat-6: oklch(0.52 0.14 35);
-  --cat-7: oklch(0.88 0.05 80);
-  --cat-8: oklch(0.55 0.05 55);
-  --sidebar: oklch(0.57 0.13 44);
-  --sidebar-foreground: var(--ivory);
-  --sidebar-primary: var(--orange);
-  --sidebar-primary-foreground: oklch(0.99 0.006 80);
-  --sidebar-accent: oklch(0.51 0.12 42);
-  --sidebar-accent-foreground: var(--ivory);
-  --sidebar-border: oklch(0.67 0.11 48);
-  --sidebar-ring: var(--orange);
+  --cat-4: var(--mauve);
+  --cat-5: var(--lavender);
+  --cat-6: #9c3d6a;
+  --cat-7: var(--baby);
+  --cat-8: #a68a9b;
+  /* 사이드바: 반투명 유리 (선택 메뉴는 핑크 젤리 캡슐) */
+  --sidebar: rgb(255 255 255 / 0.6);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--rose-deep);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: #fbe3ec;
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: #f3d7e2;
+  --sidebar-ring: var(--rose);
 }
 
 @theme inline {
@@ -79,6 +97,13 @@
   --color-espresso: var(--espresso);
   --color-caramel: var(--caramel);
   --color-ivory: var(--ivory);
+  --color-milk: var(--milk);
+  --color-baby: var(--baby);
+  --color-jelly: var(--jelly);
+  --color-rose: var(--rose);
+  --color-rose-deep: var(--rose-deep);
+  --color-mauve: var(--mauve);
+  --color-ink: var(--ink);
   --color-success: var(--success);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -158,6 +183,11 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* 아주 옅은 핑크·모브 빛 번짐 (고정, 글 읽기에 방해되지 않게) */
+    background-image:
+      radial-gradient(60rem 40rem at 105% -10%, rgb(243 185 207 / 0.35), transparent 60%),
+      radial-gradient(50rem 36rem at -10% 110%, rgb(185 160 216 / 0.18), transparent 60%);
+    background-attachment: fixed;
   }
   html {
     @apply font-sans;
@@ -219,57 +249,276 @@
   animation: grow-y 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-/* 카드: 묶음(그리드) 안 카드와 링크 카드에 마우스를 올리면 살짝 떠오름 (큰 편집 카드는 그대로) */
+/* ── 젤리 움직임 (docs/design-system.md) ─────────────────────────────────
+   평소에는 차분하게, 누르거나 조작할 때만 말랑하게. 움직임 줄이기를 켠 사람에게는 모두 끈다. */
+@keyframes jelly-in {
+  0% { opacity: 0; transform: translateY(28px) scale(0.9, 0.94); }
+  55% { opacity: 1; transform: translateY(-4px) scale(1.02, 0.99); }
+  78% { transform: translateY(1px) scale(0.995, 1.01); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes jelly-pop {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.16, 0.84); }
+  55% { transform: scale(0.92, 1.1); }
+  75% { transform: scale(1.05, 0.97); }
+  100% { transform: scale(1); }
+}
+@keyframes icon-hop {
+  0%, 100% { transform: none; }
+  40% { transform: translateY(-3px) scale(1.14); }
+  70% { transform: translateY(1px) scale(0.96); }
+}
+@keyframes droplet {
+  0% { box-shadow: 0 0 0 0 rgb(233 155 185 / 0.6); }
+  100% { box-shadow: 0 0 0 9px rgb(233 155 185 / 0); }
+}
+@keyframes shine {
+  from { background-position: 160% 0, 0 0; }
+  to { background-position: -60% 0, 0 0; }
+}
+
+/* 젤리 누르기: 누르면 0.09초 납작 → 떼면 스프링으로 살짝 넘쳤다 복귀 (모든 버튼과 buttonVariants 링크) */
+.jelly {
+  transition:
+    transform 0.5s var(--spring),
+    box-shadow 0.2s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    filter 0.2s ease;
+}
+.jelly:not(:disabled):not([aria-disabled="true"]):hover {
+  transform: translateY(-1px);
+}
+.jelly:not(:disabled):not([aria-disabled="true"]):active {
+  transform: scale(0.96, 0.88);
+  transition-duration: 0.09s;
+  transition-timing-function: ease-out;
+}
+/* 주 버튼: 볼록한 젤리 + 위쪽 광택 + 마우스를 올리면 빛이 한 번 스침 */
+.jelly-primary {
+  background-image:
+    linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.5) 50%, transparent 62%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.08) 52%, rgb(90 20 55 / 0.08));
+  /* 바탕색은 버튼 자기 색(bg-primary, 채택 = bg-success 등)을 그대로 쓰고 위에 광택만 얹는다 */
+  background-size: 250% 100%, 100% 100%;
+  background-position: 160% 0, 0 0;
+  background-repeat: no-repeat;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.65),
+    inset 0 -3px 6px rgb(128 40 80 / 0.22),
+    0 8px 16px -10px rgb(194 80 127 / 0.75);
+  text-shadow: 0 1px 1px rgb(120 30 70 / 0.25);
+}
+.jelly-primary:not(:disabled):hover {
+  animation: shine 0.9s ease-out 1;
+  filter: brightness(1.04) saturate(1.05);
+}
+/* 보조 버튼: 베이비 핑크 젤리 */
+.jelly-soft {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 60%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 -2px 4px rgb(194 80 127 / 0.1),
+    0 4px 10px -8px rgb(128 97 116 / 0.5);
+}
+.jelly-line {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 3px 8px -7px rgb(128 97 116 / 0.5);
+}
+
+/* 카드: 유리 + 부드러운 핑크 그림자. 링크 카드는 마우스를 올리면 뜨고, 누르면 젤리처럼 눌림 */
+[data-slot="card"] {
+  box-shadow: var(--soft-shadow);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
 .grid > [data-slot="card"],
 a > [data-slot="card"],
 .grid > a > [data-slot="card"],
 .lift {
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+    transform 0.5s var(--spring-soft),
+    box-shadow 0.25s ease;
 }
 .grid > [data-slot="card"]:hover,
 a:hover > [data-slot="card"],
 .lift:hover {
   transform: translateY(-3px);
-  box-shadow: 0 12px 28px -14px color-mix(in oklch, var(--brown) 45%, transparent);
+  box-shadow: 0 18px 34px -18px rgb(194 80 127 / 0.45), 0 2px 6px -3px rgb(233 155 185 / 0.3);
 }
-/* 버튼: 살짝 떠오름 */
-[data-slot="button"] {
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-[data-slot="button"]:not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 14px -10px color-mix(in oklch, var(--brown) 60%, transparent);
-}
-[data-slot="button"]:not(:disabled):active {
-  transform: none;
+a:active > [data-slot="card"],
+.lift:active {
+  transform: scale(0.98, 0.965);
+  transition-duration: 0.09s;
+  transition-timing-function: ease-out;
 }
 
+/* 체크박스: 젤리 상자 — 체크하면 통통 튀고 핑크 물방울 고리가 퍼짐 */
+@layer base {
+  input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    flex-shrink: 0;
+    width: 1.05rem;
+    height: 1.05rem;
+    margin: 0;
+    display: inline-grid;
+    place-content: center;
+    border-radius: 0.4rem;
+    border: 1.5px solid var(--input);
+    background: linear-gradient(180deg, #fff, #fdf1f5);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(128 97 116 / 0.15);
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.45s var(--spring);
+  }
+  input[type="checkbox"]::after {
+    content: "";
+    width: 0.3rem;
+    height: 0.55rem;
+    margin-top: -0.12rem;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) scale(0);
+    transition: transform 0.35s var(--spring);
+  }
+  input[type="checkbox"]:checked {
+    border-color: var(--rose-deep);
+    background: linear-gradient(180deg, #e98bb2, var(--rose-deep));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -2px 3px rgb(128 40 80 / 0.25);
+    animation: jelly-pop 0.5s ease-out, droplet 0.55s ease-out;
+  }
+  input[type="checkbox"]:checked::after {
+    transform: rotate(45deg) scale(1);
+  }
+  input[type="checkbox"]:indeterminate {
+    border-color: var(--rose);
+    background: var(--jelly);
+  }
+  input[type="checkbox"]:active:not(:disabled) {
+    transform: scale(0.85);
+    transition-duration: 0.08s;
+  }
+  input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--rose);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  /* 토글(켜기/끄기): 체크박스에 class="switch" — 동그라미가 스프링으로 미끄러짐 */
+  input[type="checkbox"].switch {
+    width: 2.1rem;
+    height: 1.2rem;
+    border-radius: 999px;
+    place-content: center start;
+    padding: 0 2px;
+    background: linear-gradient(180deg, #f6e4ec, #fbeff4);
+  }
+  input[type="checkbox"].switch::after {
+    width: 0.85rem;
+    height: 0.85rem;
+    margin: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(128 97 116 / 0.4), inset 0 -1px 2px rgb(233 155 185 / 0.35);
+    transform: none;
+    transition: transform 0.45s var(--spring), width 0.2s ease;
+  }
+  input[type="checkbox"].switch:active:not(:disabled)::after {
+    width: 1.05rem;
+  }
+  input[type="checkbox"].switch:checked {
+    background: linear-gradient(180deg, #e98bb2, var(--rose-deep));
+    animation: droplet 0.55s ease-out;
+  }
+  input[type="checkbox"].switch:checked::after {
+    transform: translateX(0.88rem);
+  }
+  input[type="checkbox"].switch:checked:active:not(:disabled)::after {
+    transform: translateX(0.68rem);
+  }
+}
+
+/* 알림(토스트): 유리 + 등장할 때 아이콘이 통 튐 */
+[data-sonner-toast] {
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 14px 30px -16px rgb(128 97 116 / 0.5) !important;
+}
+[data-sonner-toast] [data-icon] {
+  animation: icon-hop 0.6s 0.2s ease-out both;
+}
+[data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--rose-deep);
+}
+
+/* 사이드바: 유리 + 선택 메뉴 캡슐(components/app-sidebar.tsx) + 누르면 아이콘이 튐 */
+[data-slot="sidebar-inner"] {
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  border-right: 1px solid var(--sidebar-border);
+}
+.jelly-capsule {
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 55%),
+    linear-gradient(180deg, var(--jelly), var(--rose));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.8),
+    inset 0 -3px 6px rgb(194 80 127 / 0.25),
+    0 8px 18px -10px rgb(194 80 127 / 0.7);
+  transition:
+    top 0.55s var(--spring-soft),
+    height 0.35s ease,
+    opacity 0.2s ease;
+}
+[data-sidebar="menu-button"]:active svg,
+[data-sidebar="menu-button"][data-active] svg {
+  animation: icon-hop 0.5s ease-out;
+}
+[data-sidebar="menu-button"]:active {
+  transform: scale(0.97, 0.92);
+}
+[data-sidebar="menu-button"] {
+  transition: transform 0.45s var(--spring), color 0.15s ease, background-color 0.15s ease;
+}
+
+/* 예전부터 쓰던 움직임 */
 @media (prefers-reduced-motion: reduce) {
   .animate-page,
   .reveal-list > *,
   .grow-x,
-  .grow-y {
-    animation: none;
+  .grow-y,
+  .jelly-primary:hover,
+  input[type="checkbox"]:checked,
+  [data-sonner-toast] [data-icon],
+  [data-sidebar="menu-button"] svg,
+  [data-slot="dialog-content"] {
+    animation: none !important;
   }
+  .jelly,
+  .jelly:hover,
+  .jelly:active,
   .grid > [data-slot="card"]:hover,
   a:hover > [data-slot="card"],
+  a:active > [data-slot="card"],
   .lift:hover,
-  [data-slot="button"]:not(:disabled):hover {
-    transform: none;
+  .lift:active,
+  [data-sidebar="menu-button"]:active,
+  .jelly-capsule {
+    transform: none !important;
+    transition: none !important;
   }
 }
 
-/* 주황 사이드바 안: 글씨는 아이보리, 흐린 글씨·포인트도 밝게 (흰 바탕 화면에는 영향 없음) */
-[data-slot="sidebar-inner"] {
-  --foreground: var(--ivory);
-  --muted-foreground: oklch(0.97 0.03 75 / 0.82);
-  --primary: var(--ivory);
-  --gold: oklch(0.95 0.07 92);
-  --success: oklch(0.95 0.1 130);
+/* 켜짐 버튼(채택·보류·제외처럼 aria-pressed 가 켜지는 버튼): 켜지는 순간 젤리처럼 통 튐 */
+.jelly[aria-pressed="true"] {
+  animation: jelly-pop 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jelly[aria-pressed="true"] {
+    animation: none;
+  }
 }

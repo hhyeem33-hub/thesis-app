@@ -35,7 +35,7 @@ export function LogoMark({ className }: { className?: string }) {
       {/* 만년필 펜촉 (책 가운데에 끝이 닿음) */}
       <path
         d="M24 31 18.6 19.2C18.2 13.8 20.4 8.6 24 4c3.6 4.6 5.8 9.8 5.4 15.2z"
-        fill="var(--gold)"
+        fill="var(--rose)"
       />
       <path d="M24 31V18.5" stroke="var(--sand)" strokeWidth="1.3" strokeLinecap="round" />
       <circle cx="24" cy="16.5" r="1.9" fill="var(--sand)" />

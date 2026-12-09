@@ -19,13 +19,13 @@ export function MermaidDiagram({ chart }: { chart: string }) {
           theme: "base",
           fontFamily: "inherit",
           themeVariables: {
-            primaryColor: "#efe5d3",
-            primaryTextColor: "#3d2f24",
-            primaryBorderColor: "#8c6b4c",
-            secondaryColor: "#fffdf8",
-            tertiaryColor: "#fffdf8",
-            lineColor: "#a7825a",
-            textColor: "#3d2f24",
+            primaryColor: "#f9dce7",
+            primaryTextColor: "#3f2a37",
+            primaryBorderColor: "#e99bb9",
+            secondaryColor: "#fff7fa",
+            tertiaryColor: "#fff7fa",
+            lineColor: "#c2507f",
+            textColor: "#3f2a37",
           },
         });
         const { svg } = await mermaid.render(id, chart);

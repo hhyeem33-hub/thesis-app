@@ -109,7 +109,7 @@ export function NewProjectDialog({
           render={
             <button
               type="button"
-              className="mx-2 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-sidebar-border px-3 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              className="jelly jelly-soft mx-2 flex items-center justify-center gap-1.5 rounded-full border border-jelly bg-baby px-3 py-2 text-sm font-semibold text-ink hover:bg-jelly/60"
             />
           }
         >

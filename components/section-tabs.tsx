@@ -17,9 +17,9 @@ export function FlowBar({ current }: { current?: string }) {
             href={s.href}
             aria-current={current === s.key ? "step" : undefined}
             className={cn(
-              "rounded-full px-3 py-1 text-xs transition-colors",
+              "jelly rounded-full px-3 py-1 text-xs",
               current === s.key
-                ? "bg-primary font-semibold text-primary-foreground"
+                ? "jelly-primary bg-primary font-semibold text-primary-foreground"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground"
             )}
           >
@@ -49,8 +49,8 @@ export function SectionTabs() {
               href={t.href}
               aria-current={active === t.href ? "page" : undefined}
               className={cn(
-                "shrink-0 rounded-t-lg border-b-2 px-3 py-2 text-sm transition-colors",
-                active === t.href ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                "jelly shrink-0 rounded-t-xl border-b-2 px-3 py-2 text-sm",
+                active === t.href ? "border-rose bg-baby/50 font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
               )}
             >
               {t.title}
@@ -77,7 +77,7 @@ export function NextStepButton() {
       {next ? (
         <Link
           href={next.href}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          className="jelly jelly-primary inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground"
         >
           다음 단계로 · {CIRCLED[next.num!]} {next.title}
           <ArrowRight className="size-4" />
@@ -85,7 +85,7 @@ export function NextStepButton() {
       ) : (
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-medium transition-colors hover:bg-accent"
+          className="jelly jelly-line inline-flex items-center gap-1.5 rounded-full border bg-white/80 px-5 py-2 text-sm font-medium hover:bg-accent"
         >
           <LayoutDashboard className="size-4" />
           마지막 단계예요 · 대시보드로

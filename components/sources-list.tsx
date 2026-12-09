@@ -610,7 +610,7 @@ export function SourcesList({ sources, hasKey, currentProjectId }: { sources: So
                             aria-pressed={status === st}
                             onClick={() => decide(s, st)}
                             className={cn(
-                              "flex size-7 items-center justify-center rounded-full transition-colors disabled:opacity-50",
+                              "jelly flex size-7 items-center justify-center rounded-full disabled:opacity-50",
                               status === st ? on : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                             )}
                           >

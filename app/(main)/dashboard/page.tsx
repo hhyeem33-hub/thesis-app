@@ -32,7 +32,7 @@ export default function DashboardPage() {
 function Stat({ label, value, unit, note, href }: { label: string; value: number; unit?: string; note?: string; href: string }) {
   return (
     <Link href={href}>
-      <Card className="h-full transition-colors hover:bg-accent/40">
+      <Card className="h-full transition-colors hover:bg-white/90">
         <CardHeader>
           <CardDescription>{label}</CardDescription>
           <CardTitle className="font-heading text-3xl tabular-nums">
@@ -66,7 +66,7 @@ async function DashboardContent() {
     return (
       <>
         <PageHeader title="대시보드" description="프로젝트를 먼저 만들어요." />
-        <Link href="/projects" className="w-fit rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
+        <Link href="/projects" className="jelly jelly-primary w-fit rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground">
           프로젝트 만들기
         </Link>
       </>
@@ -167,15 +167,15 @@ async function DashboardContent() {
     <>
       <PageHeader title="대시보드" description={`${project.name} · 지금 ${current < 0 ? "모든 단계 완료" : `${current + 1}단계 ${flow[current].title.slice(2)}`}`} />
 
-      <nav aria-label="작업 흐름" className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-card p-2">
+      <nav aria-label="작업 흐름" className="flex flex-wrap items-center gap-1.5 rounded-full border border-jelly/50 bg-card p-1.5 shadow-(--soft-shadow) backdrop-blur-md">
         {flow.map((f, i) => (
           <div key={f.title} className="flex items-center gap-1.5">
             {i > 0 && <ChevronRight className="size-4 text-gold" />}
             <Link
               href={f.href}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent",
-                i === current && "bg-primary text-primary-foreground hover:bg-primary/90"
+                "jelly flex items-center gap-2 rounded-full px-3 py-2 text-sm hover:bg-accent",
+                i === current && "jelly-primary bg-primary text-primary-foreground hover:bg-primary"
               )}
             >
               {f.done ? <Check className="size-4 text-success" /> : <Circle className="size-3.5 opacity-60" />}
@@ -185,7 +185,7 @@ async function DashboardContent() {
           </div>
         ))}
         {next && (
-          <Link href={next.href} className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-accent">
+          <Link href={next.href} className="jelly ml-auto flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-primary hover:bg-accent">
             다음: {next.label}
             <ArrowRight className="size-4" />
           </Link>

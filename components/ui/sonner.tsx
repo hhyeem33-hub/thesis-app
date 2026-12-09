@@ -28,10 +28,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
+          // 유리 알림: 반투명 핑크 · 둥글게 (등장 때 아이콘이 통 튐 — globals.css)
+          "--normal-bg": "rgb(255 249 252 / 0.9)",
           "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--normal-border": "rgb(243 185 207 / 0.6)",
+          "--border-radius": "1.25rem",
         } as React.CSSProperties
       }
       toastOptions={{

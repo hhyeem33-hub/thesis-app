@@ -142,7 +142,7 @@ export function FinalPaper({
           sources={sources}
         />
         <label className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm">
-          <input type="checkbox" checked={toc} onChange={(e) => setToc(e.target.checked)} />
+          <input type="checkbox" className="switch" checked={toc} onChange={(e) => setToc(e.target.checked)} />
           목차
         </label>
         <Button

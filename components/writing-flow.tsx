@@ -161,7 +161,7 @@ export function AbstractCard({
               placeholder="Keywords (예: sleep supplements, wellness, Korea-China comparison)"
             />
             <label className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={zh} onChange={(e) => setZh(e.target.checked)} />
+              <input type="checkbox" className="switch" checked={zh} onChange={(e) => setZh(e.target.checked)} />
               중문 초록도 쓰기 (선택)
             </label>
             {zh && (

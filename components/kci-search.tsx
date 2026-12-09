@@ -245,7 +245,7 @@ export function KciSearch({
 
           {apiReady && (
             <label className="flex w-fit items-center gap-2 text-xs text-muted-foreground">
-              <input type="checkbox" checked={recent} onChange={(e) => setRecent(e.target.checked)} className="size-3.5 accent-primary" />
+              <input type="checkbox" checked={recent} onChange={(e) => setRecent(e.target.checked)} className="switch" />
               최근 논문 먼저 (발행 연도 순)
             </label>
           )}

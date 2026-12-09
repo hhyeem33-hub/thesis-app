@@ -16,7 +16,7 @@ export async function GuestBanner() {
       </span>
       <span className="text-foreground/75">· 로그인하면 내 계정으로 쓸 수 있어요 (지금은 볼 수만 있어요)</span>
       <form action={exitGuest}>
-        <button type="submit" className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90">
+        <button type="submit" className="jelly jelly-primary inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90">
           <LogIn className="size-3.5" />
           로그인하기
         </button>
