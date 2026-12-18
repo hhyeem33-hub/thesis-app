@@ -14,6 +14,7 @@ import { pickProject } from "@/lib/current-project";
 import { ONLINE } from "@/lib/db";
 import { emptyDoc, getDoc, listDrafts, listVersions } from "@/lib/documents";
 import { listTemplates } from "@/lib/hwpx";
+import { perspectiveReady } from "@/lib/perspective";
 import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
@@ -29,8 +30,8 @@ const STEPS: Record<Step, { title: string; note: string }> = {
   export: { title: "출력", note: "학교 논문양식(논문양식.hwpx)으로 PDF · DOCX · HWPX 내보내기" },
   feedback: { title: "교수님 피드백 반영", note: "고칠 목록으로 나눠 하나씩 반영해요." },
 };
-// ④ 챕터 집필 화면(장별 집필·AI 검토·피드백): 나의 관점이 비어 있으면 팝업이 먼저 뜨고, 적기 전에는 열리지 않음
-const GATED: Step[] = ["chapters", "review", "feedback"];
+// ④ 챕터 집필(장별 집필·AI 검토·피드백) · ⑤ 통합 집필(초록·출력): 나의 관점이 비었거나 50자 미만이면 팝업이 먼저 뜨고, 적기 전에는 열리지 않음 (목차 짜기는 ① 연구 설계라 제외)
+const GATED: Step[] = ["chapters", "review", "feedback", "abstract", "export"];
 const stepOf = (s?: string): Step => (s && s in STEPS ? (s as Step) : "chapters");
 
 export default function WritePage({ searchParams }: { searchParams: Promise<{ project?: string; step?: string }> }) {
@@ -62,7 +63,7 @@ async function WriteContent({ searchParams }: { searchParams: Promise<{ project?
         getProjectResearch(project.id),
       ]);
       const { outline } = await chapterOutline(project.id);
-      data = { project, doc, sources, versions, drafts, templates, outline, hasKey: key.source !== "none", hasPerspective: !!research.perspective.trim() };
+      data = { project, doc, sources, versions, drafts, templates, outline, hasKey: key.source !== "none", perspective: research.perspective };
     }
   } catch (e) {
     return <DataError error={e} />;
@@ -77,12 +78,12 @@ async function WriteContent({ searchParams }: { searchParams: Promise<{ project?
         </Link>
       </>
     );
-  const { project, doc, sources, versions, drafts, templates, outline, hasKey, hasPerspective } = data;
-  if (GATED.includes(step) && !hasPerspective)
+  const { project, doc, sources, versions, drafts, templates, outline, hasKey, perspective } = data;
+  if (GATED.includes(step) && !perspectiveReady(perspective))
     return (
       <>
         {header}
-        <PerspectiveGate key={project.id} projectId={project.id} projectName={project.name} />
+        <PerspectiveGate key={project.id} projectId={project.id} projectName={project.name} initial={perspective} />
       </>
     );
   const d = doc ?? emptyDoc(project.id, "");

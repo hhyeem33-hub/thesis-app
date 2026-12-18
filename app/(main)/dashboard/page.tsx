@@ -13,7 +13,7 @@ import { getDoc } from "@/lib/documents";
 import { guessRegion } from "@/lib/material-type";
 import { ONLINE } from "@/lib/online";
 import { driveViewUrl, hasPdf } from "@/lib/pdf-link";
-import { perspectiveLine } from "@/lib/perspective";
+import { MIN_PERSPECTIVE, perspectiveLine, perspectiveReady } from "@/lib/perspective";
 import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
@@ -64,6 +64,7 @@ async function DashboardContent() {
   }
   const { project, sources, doc, research } = data;
   const pvLine = perspectiveLine(research?.perspective);
+  const pvReady = perspectiveReady(research?.perspective);
   if (!project)
     return (
       <>
@@ -204,13 +205,16 @@ async function DashboardContent() {
           <Compass className="size-4 shrink-0 text-primary" />
           <span className="shrink-0 font-semibold">나의 관점</span>
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{pvLine}</span>
+          {!pvReady && (
+            <span className="shrink-0 rounded-full bg-gold/20 px-2 py-0.5 text-xs font-medium">{MIN_PERSPECTIVE}자 미만 — 더 적어야 집필 가능</span>
+          )}
           <ChevronRight className="size-4 shrink-0 text-gold" />
         </Link>
       ) : (
         <Link href="/research" className="jelly flex items-center gap-2 rounded-full border border-gold/60 bg-gold/10 px-4 py-2 text-sm hover:bg-gold/20">
           <CircleAlert className="size-4 shrink-0 text-gold" />
           <span className="font-semibold">나의 관점이 아직 없어요</span>
-          <span className="text-muted-foreground">— 적어야 ④ 챕터 집필을 시작할 수 있어요</span>
+          <span className="text-muted-foreground">— 적어야 ④ 챕터 집필·⑤ 통합 집필을 시작할 수 있어요</span>
           <ChevronRight className="ml-auto size-4 shrink-0 text-gold" />
         </Link>
       )}

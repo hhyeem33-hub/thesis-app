@@ -17,6 +17,7 @@ import {
   MIN_PERSPECTIVE,
   PERSPECTIVE_EXAMPLE,
   PERSPECTIVE_PARTS,
+  parsePerspective,
   partsLength,
   type PerspectiveParts,
 } from "@/lib/perspective";
@@ -79,15 +80,16 @@ export function PerspectiveFields({
 }
 
 /**
- * ④ 챕터 집필에 들어왔는데 지금 프로젝트의 ‘나의 관점’이 비어 있으면 자동으로 뜨는 팝업.
+ * ④ 챕터 집필·⑤ 통합 집필에 들어왔는데 지금 프로젝트의 ‘나의 관점’이 비었거나 50자 미만이면 자동으로 뜨는 팝업.
+ * 이미 적은 관점(짧은 것·예전 한 칸 관점)은 칸에 미리 채워 이어서 쓰게 한다 (지우지 않음).
  * 밖을 눌러도·Esc 로도 닫히지 않음. [나중에] = 대시보드로 (집필 화면은 관점을 적어야 열림).
  * 저장하면 화면을 다시 불러와 집필 화면이 열린다.
  */
-export function PerspectiveGate({ projectId, projectName }: { projectId: string; projectName: string }) {
+export function PerspectiveGate({ projectId, projectName, initial = "" }: { projectId: string; projectName: string; initial?: string }) {
   const router = useRouter();
   const guest = useGuest();
   const [open, setOpen] = useState(true);
-  const [parts, setParts] = useState<PerspectiveParts>(emptyParts);
+  const [parts, setParts] = useState<PerspectiveParts>(() => (initial.trim() ? parsePerspective(initial) : emptyParts()));
   const [pending, start] = useTransition();
   const short = partsLength(parts) < MIN_PERSPECTIVE;
 
@@ -111,7 +113,11 @@ export function PerspectiveGate({ projectId, projectName }: { projectId: string;
             <Lock className="size-4 text-gold" />
             {PERSPECTIVE_SHORT}
           </p>
-          <p className="text-sm text-muted-foreground">‘{projectName}’ 프로젝트에 아직 나의 관점이 없어요.</p>
+          <p className="text-sm text-muted-foreground">
+            {initial.trim()
+              ? `‘${projectName}’ 프로젝트의 나의 관점이 ${MIN_PERSPECTIVE}자보다 짧아요. 조금 더 적어 주세요.`
+              : `‘${projectName}’ 프로젝트에 아직 나의 관점이 없어요.`}
+          </p>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => setOpen(true)}>
               <PenLine />

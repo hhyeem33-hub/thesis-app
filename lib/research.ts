@@ -62,17 +62,21 @@ export async function saveProjectResearch(projectId: string, next: Omit<ProjectR
  */
 export async function researchBasis(projectId: string | null) {
   const has = (r: ProjectResearchRecord) => !!(r.purpose || r.perspective?.trim() || r.keywords.length || r.questions.length || r.outline.length);
+  // 나의 관점은 늘 이 프로젝트 것만 (다른 프로젝트 설정을 빌려 쓸 때도 그 프로젝트의 관점은 가져오지 않음)
+  let own = "";
   if (projectId) {
     const r = await getProjectResearch(projectId);
     if (has(r)) return { ...r, projectId };
+    own = r.perspective ?? "";
   }
   const g = await getResearch();
-  if (g.topic || g.keywords.length) return { ...emptyResearch(), purpose: g.topic, keywords: g.keywords, projectId: null };
+  if (g.topic || g.keywords.length) return { ...emptyResearch(), purpose: g.topic, keywords: g.keywords, perspective: own, projectId: null };
   // 프로젝트도 공통 설정도 비어 있으면, 가장 최근에 저장한 프로젝트 연구 설정을 쓴다
   let latest: (ProjectResearchRecord & { projectId: string }) | null = null;
   for (const p of await getProjects()) {
     const r = await getProjectResearch(p.id);
     if (has(r) && (!latest || r.updatedAt > latest.updatedAt)) latest = { ...r, projectId: p.id };
   }
+  if (latest && projectId) latest = { ...latest, perspective: own };
   return latest ?? { ...emptyResearch(), projectId: null };
 }

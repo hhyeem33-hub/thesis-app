@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * ① 연구 설계 맨 위: 나의 관점 카드 (세 칸 보기 + 고치기). AI 장 초안·초록·목차 비평이 이 관점을 따른다.
- * 비어 있으면 알림 — ④ 챕터 집필에 들어가면 관점 팝업이 먼저 뜬다.
+ * 비었거나 50자 미만이면 알림 — ④ 챕터 집필·⑤ 통합 집필에 들어가면 관점 팝업이 먼저 뜬다.
  * 예전에 한 칸으로 적은 관점은 ② 나의 주장 칸에 그대로 보인다(지우지 않음).
  */
 export function PerspectiveCard({ projectId, initial }: { projectId: string; initial: string }) {
@@ -26,6 +26,7 @@ export function PerspectiveCard({ projectId, initial }: { projectId: string; ini
   const composed = composePerspective(parts);
   const short = partsLength(parts) < MIN_PERSPECTIVE;
   const shown = parsePerspective(saved);
+  const savedShort = !empty && partsLength(shown) < MIN_PERSPECTIVE;
 
   const save = () =>
     start(async () => {
@@ -48,11 +49,16 @@ export function PerspectiveCard({ projectId, initial }: { projectId: string; ini
         <CardDescription>이 연구를 왜 하고, 무엇을 주장하고 싶은지 — AI가 장 초안·초록을 쓸 때 이 관점을 따라요.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        {savedShort && !editing && (
+          <p className="flex items-center gap-2 rounded-lg bg-gold/15 px-3 py-2 text-sm">
+            <CircleAlert className="size-4 shrink-0 text-gold" /> 세 칸 합쳐 {MIN_PERSPECTIVE}자보다 짧아요. [고치기]로 조금 더 적어야 ④ 챕터 집필·⑤ 통합 집필을 시작할 수 있어요.
+          </p>
+        )}
         {editing ? (
           <>
             {empty && (
               <p className="flex items-center gap-2 rounded-lg bg-gold/15 px-3 py-2 text-sm">
-                <CircleAlert className="size-4 shrink-0 text-gold" /> 나의 관점을 적어 주세요. 적어야 ④ 챕터 집필을 시작할 수 있어요.
+                <CircleAlert className="size-4 shrink-0 text-gold" /> 나의 관점을 적어 주세요. 적어야 ④ 챕터 집필·⑤ 통합 집필을 시작할 수 있어요.
               </p>
             )}
             <PerspectiveFields parts={parts} onChange={setParts} disabled={pending} idPrefix="card" />

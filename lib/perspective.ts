@@ -57,6 +57,9 @@ export function parsePerspective(text?: string | null): PerspectiveParts {
 /** 저장된 관점의 글자 수 (칸 이름 빼고) — 서버가 50자 검사에 씀 */
 export const perspectiveLength = (text?: string | null) => partsLength(parsePerspective(text));
 
+/** 집필을 시작해도 되나: 세 칸 합쳐 50자 이상 (④ 챕터 집필·⑤ 통합 집필 팝업 기준) */
+export const perspectiveReady = (text?: string | null) => perspectiveLength(text) >= MIN_PERSPECTIVE;
+
 /** 대시보드 한 줄: 주장 → 이유 → 보여 줄 것 중 먼저 있는 것 */
 export function perspectiveLine(text?: string | null) {
   const p = parsePerspective(text);
