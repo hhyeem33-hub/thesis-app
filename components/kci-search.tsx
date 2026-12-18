@@ -75,6 +75,8 @@ export function KciSearch({
   const [page, setPage] = useState(1);
   const [recent, setRecent] = useState(true);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  /** 앱 안 검색(API)이 실패했을 때 안내 문장 — [KCI에서 직접 검색]으로 이어 가게 */
+  const [apiError, setApiError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const kciForm = useRef<HTMLFormElement>(null);
   const formCard = useRef<HTMLDivElement>(null);
@@ -82,11 +84,16 @@ export function KciSearch({
   const set = (k: keyof KciArticle) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  /** KCI 사이트의 검색 결과 페이지를 새 탭으로 (API·키와 상관없이 늘 됨) */
+  function openKci() {
+    kciForm.current?.submit();
+  }
+
   function search(e: React.FormEvent) {
     e.preventDefault();
     if (!query.trim()) return;
     if (!apiReady) {
-      kciForm.current?.submit(); // KCI 검색 결과를 새 탭에서 연다
+      openKci(); // KCI 검색 결과를 새 탭에서 연다
       return;
     }
     load(1);
@@ -99,9 +106,14 @@ export function KciSearch({
       const r = await searchKci(query, nextPage, recent);
       setBusy(null);
       if (!r.ok) {
-        toast.error("KCI 검색에 실패했어요", { description: r.error });
+        setApiError(r.error);
+        toast.error("KCI 검색에 실패했어요", {
+          description: `${r.error} — [KCI에서 직접 검색]으로 KCI 사이트에서 찾을 수 있어요.`,
+          action: { label: "KCI에서 직접 검색", onClick: openKci },
+        });
         return;
       }
+      setApiError(null);
       setPage(nextPage);
       setTotal(r.total);
       setResults((prev) => (nextPage === 1 || !prev ? r.items : [...prev, ...r.items]));
@@ -195,7 +207,7 @@ export function KciSearch({
 
   return (
     <div className="flex max-w-4xl flex-col gap-4">
-      {/* 키 없을 때: KCI 검색 결과를 새 탭으로 (KCI 사이트의 검색 양식과 같은 값) */}
+      {/* [KCI에서 직접 검색]: KCI 검색 결과를 새 탭으로 (KCI 사이트의 검색 양식과 같은 값) — 키·API 와 상관없이 늘 씀 */}
       <form
         ref={kciForm}
         action="https://www.kci.go.kr/kciportal/po/search/poTotalSearList.kci"
@@ -239,9 +251,21 @@ export function KciSearch({
             </div>
             <Button type="submit" disabled={busy === "search" || !query.trim()}>
               {busy === "search" ? <Loader2 className="animate-spin" /> : apiReady ? <Search /> : <ExternalLink />}
-              {apiReady ? "검색" : "KCI에서 검색 (새 탭)"}
+              {apiReady ? "앱에서 검색" : "KCI에서 직접 검색"}
             </Button>
+            {/* 앱 안 검색이 실패해도 KCI 검색·링크 열기는 막히지 않게: 이 버튼은 늘 보임 */}
+            {apiReady && (
+              <Button type="button" variant="outline" onClick={openKci} title="검색어로 KCI 사이트 검색 결과를 새 탭에서 열어요">
+                <ExternalLink />
+                KCI에서 직접 검색
+              </Button>
+            )}
           </form>
+          {apiError && (
+            <p className="rounded-lg bg-gold/15 px-3 py-2 text-sm">
+              앱 안 검색이 지금 안 돼요 ({apiError}). 오른쪽 <b>[KCI에서 직접 검색]</b>을 누르면 KCI 사이트 검색 결과가 새 탭으로 열려요 — 논문 주소를 복사해 아래 2번에 붙여 넣으세요.
+            </p>
+          )}
 
           {apiReady && (
             <label className="flex w-fit items-center gap-2 text-xs text-muted-foreground">
