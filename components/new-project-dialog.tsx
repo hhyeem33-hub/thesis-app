@@ -3,7 +3,7 @@
 import { GUEST_NOTICE, useGuest } from "@/components/use-guest";
 import { useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Compass, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createProject } from "@/app/actions";
 import { Hint } from "@/components/hint";
@@ -19,10 +19,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { PERSPECTIVE_GUIDE, PERSPECTIVE_SHORT, PERSPECTIVE_TITLE, PerspectiveFields } from "@/components/perspective-dialog";
 import type { DocKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { setCurrentProject } from "@/app/project-actions";
+import { composePerspective, emptyParts, partsLength, type PerspectiveParts } from "@/lib/perspective";
 import { MAX_NAME_LENGTH, MIN_PERSPECTIVE, validateProjectName } from "@/lib/validate";
 import { DOC_KIND_LABEL, DOC_KIND_PRESET, PICK_KINDS } from "@/lib/writing";
 
@@ -43,7 +44,9 @@ export function NewProjectDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
-  const [perspective, setPerspective] = useState("");
+  // 2단계 창: 1 = 제목·글 종류·연구 주제, 2 = 나의 관점 세 칸 (④ 챕터 집필 팝업과 같은 내용)
+  const [stage, setStage] = useState<1 | 2>(1);
+  const [parts, setParts] = useState<PerspectiveParts>(emptyParts);
   const [kind, setKind] = useState<DocKind>("thesis");
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -52,19 +55,20 @@ export function NewProjectDialog({
 
   const nameError = validateProjectName(name, existingNames);
   const shownError = touched || name ? nameError : null;
-  const perspectiveLen = perspective.trim().length;
-  const perspectiveShort = perspectiveLen < MIN_PERSPECTIVE;
+  const perspectiveShort = partsLength(parts) < MIN_PERSPECTIVE;
 
   function reset() {
     setName("");
     setTopic("");
-    setPerspective("");
+    setParts(emptyParts());
+    setStage(1);
     setTouched(false);
     setServerError(null);
   }
 
   function handleOpenChange(next: boolean) {
     if (pending) return; // 만드는 중에는 창을 닫지 않는다
+    if (!next && stage === 2) return; // 나의 관점 단계는 밖을 눌러도 닫히지 않음 ([이전]으로 돌아가 [취소])
     setOpen(next);
     if (!next) {
       reset();
@@ -75,11 +79,13 @@ export function NewProjectDialog({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (nameError || perspectiveShort || pending) return;
+    if (nameError || pending) return;
+    if (stage === 1) return void setStage(2);
+    if (perspectiveShort) return;
     setServerError(null);
     const projectName = name.trim();
     startTransition(async () => {
-      const result = await createProject({ name, description: topic, kind, topic, perspective });
+      const result = await createProject({ name, description: topic, kind, topic, perspective: composePerspective(parts) });
       if (!result.ok) {
         setServerError(result.error);
         toast.error("프로젝트를 만들지 못했어요", { description: result.error });
@@ -122,116 +128,102 @@ export function NewProjectDialog({
           </DialogTrigger>
         </Hint>
       )}
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent showCloseButton={stage === 1} className={cn("max-h-[90vh] overflow-y-auto", stage === 1 ? "sm:max-w-lg" : "sm:max-w-xl")}>
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-          <DialogHeader>
-            <DialogTitle>새 연구 프로젝트 만들기</DialogTitle>
-            <DialogDescription>
-              {online ? (
-                <>
-                  온라인에서는 프로젝트 기록만 저장돼요. 옵시디언·드라이브 폴더는 내 컴퓨터에서만
-                  만들어져요.
-                </>
+          {stage === 1 ? (
+            <>
+            <DialogHeader>
+              <DialogTitle>새 연구 프로젝트 만들기</DialogTitle>
+              <DialogDescription>
+                {online ? (
+                  <>
+                    온라인에서는 프로젝트 기록만 저장돼요. 옵시디언·드라이브 폴더는 내 컴퓨터에서만
+                    만들어져요.
+                  </>
+                ) : (
+                  <>
+                    만들면 옵시디언과 구글 드라이브의 &lsquo;논문작업실&rsquo; 폴더 안에
+                    같은 이름의 폴더가 자동으로 생겨요.
+                  </>
+                )}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="project-name">프로젝트 제목</Label>
+              <Input
+                id="project-name"
+                value={name}
+                maxLength={MAX_NAME_LENGTH + 10}
+                placeholder="예: 2026 석사논문"
+                autoFocus
+                disabled={pending}
+                aria-invalid={!!shownError}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setServerError(null);
+                }}
+                onBlur={() => setTouched(true)}
+              />
+              {shownError ? (
+                <p className="text-sm text-destructive">{shownError}</p>
               ) : (
-                <>
-                  만들면 옵시디언과 구글 드라이브의 &lsquo;논문작업실&rsquo; 폴더 안에
-                  같은 이름의 폴더가 자동으로 생겨요.
-                </>
+                <p className="text-xs text-muted-foreground">
+                  폴더 이름으로 쓰여요. \ / : * ? &quot; &lt; &gt; | # ^ [ ] 는 쓸 수 없어요.
+                </p>
               )}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="project-name">프로젝트 제목</Label>
-            <Input
-              id="project-name"
-              value={name}
-              maxLength={MAX_NAME_LENGTH + 10}
-              placeholder="예: 2026 석사논문"
-              autoFocus
-              disabled={pending}
-              aria-invalid={!!shownError}
-              onChange={(e) => {
-                setName(e.target.value);
-                setServerError(null);
-              }}
-              onBlur={() => setTouched(true)}
-            />
-            {shownError ? (
-              <p className="text-sm text-destructive">{shownError}</p>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                폴더 이름으로 쓰여요. \ / : * ? &quot; &lt; &gt; | # ^ [ ] 는 쓸 수 없어요.
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label>글 종류</Label>
-            <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="글 종류">
-              {PICK_KINDS.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={kind === k}
-                  disabled={pending}
-                  onClick={() => setKind(k)}
-                  className={cn(
-                    "rounded-lg border px-2 py-1.5 text-sm",
-                    kind === k ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"
-                  )}
-                >
-                  {DOC_KIND_LABEL[k]}
-                </button>
-              ))}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {DOC_KIND_PRESET[kind].note} · 초록 {DOC_KIND_PRESET[kind].abstracts} · 참고문헌 권장 {DOC_KIND_PRESET[kind].refs.text}. 연구 설정에서 언제든 바꿀 수 있어요.
-            </p>
-          </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="project-topic">연구 주제</Label>
-            <Input
-              id="project-topic"
-              value={topic}
-              maxLength={500}
-              disabled={pending}
-              placeholder="예: 한·중 소비자의 수면 건강식품 소비에 나타난 웰니스 가치 비교"
-              onChange={(e) => setTopic(e.target.value)}
-            />
-          </div>
+            <div className="flex flex-col gap-2">
+              <Label>글 종류</Label>
+              <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="글 종류">
+                {PICK_KINDS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={kind === k}
+                    disabled={pending}
+                    onClick={() => setKind(k)}
+                    className={cn(
+                      "rounded-lg border px-2 py-1.5 text-sm",
+                      kind === k ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"
+                    )}
+                  >
+                    {DOC_KIND_LABEL[k]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {DOC_KIND_PRESET[kind].note} · 초록 {DOC_KIND_PRESET[kind].abstracts} · 참고문헌 권장 {DOC_KIND_PRESET[kind].refs.text}. 연구 설정에서 언제든 바꿀 수 있어요.
+              </p>
+            </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="project-perspective">
-              나의 관점 <span className="text-destructive">(필수)</span>
-            </Label>
-            <p className="-mt-1 text-xs text-muted-foreground">
-              이 연구를 왜 하고, 무엇을 주장하고 싶은지 내 말로 적어 주세요. (예: 한국은 ○○, 중국은 ○○ 가치를 더 중시할 것이라고 본다)
-            </p>
-            <Textarea
-              id="project-perspective"
-              value={perspective}
-              maxLength={2000}
-              rows={4}
-              disabled={pending}
-              aria-invalid={perspective.length > 0 && perspectiveShort}
-              aria-describedby="project-perspective-help"
-              placeholder="예: 한국 소비자는 안전성·근거를, 중국 소비자는 효과·편의를 더 중시할 것이라고 본다. 그 차이가 두 나라의 제도와 정보 환경에서 온다는 것을 보이고 싶다."
-              onChange={(e) => setPerspective(e.target.value)}
-            />
-            <p id="project-perspective-help" className="flex items-start justify-between gap-3 text-xs">
-              <span className={perspectiveShort ? "text-destructive" : "text-muted-foreground"}>
-                {perspectiveShort
-                  ? `나의 관점을 ${MIN_PERSPECTIVE}자 이상 적어야 프로젝트를 만들 수 있어요`
-                  : "AI가 장 초안·초록을 쓸 때 이 관점을 따라요. ① 연구 설계에서 고칠 수 있어요."}
-              </span>
-              <span className={cn("shrink-0 tabular-nums", perspectiveShort ? "text-destructive" : "text-success")}>
-                {perspectiveLen} / {MIN_PERSPECTIVE}자
-              </span>
-            </p>
-          </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="project-topic">연구 주제</Label>
+              <Input
+                id="project-topic"
+                value={topic}
+                maxLength={500}
+                disabled={pending}
+                placeholder="예: 한·중 소비자의 수면 건강식품 소비에 나타난 웰니스 가치 비교"
+                onChange={(e) => setTopic(e.target.value)}
+              />
+            </div>
+
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-lg">
+                  <Compass className="size-5 text-primary" />
+                  {PERSPECTIVE_TITLE}
+                </DialogTitle>
+                <DialogDescription>{PERSPECTIVE_GUIDE}</DialogDescription>
+              </DialogHeader>
+              <PerspectiveFields parts={parts} onChange={setParts} disabled={pending} idPrefix="new" />
+            </>
+          )}
 
           {serverError && (
             <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -240,18 +232,28 @@ export function NewProjectDialog({
           )}
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={() => handleOpenChange(false)}
-            >
-              취소
-            </Button>
-            <Button type="submit" disabled={pending || guest || perspectiveShort || (touched && !!nameError)} title={guest ? GUEST_NOTICE : undefined}>
-              {pending && <Loader2 className="animate-spin" />}
-              {pending ? "만드는 중…" : "만들기"}
-            </Button>
+            {stage === 1 ? (
+              <>
+                <Button type="button" variant="outline" disabled={pending} onClick={() => handleOpenChange(false)}>
+                  취소
+                </Button>
+                <Button type="submit" disabled={pending || guest || (touched && !!nameError)} title={guest ? GUEST_NOTICE : undefined}>
+                  다음: 나의 관점
+                  <ArrowRight />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" variant="outline" disabled={pending} onClick={() => setStage(1)}>
+                  <ArrowLeft />
+                  이전
+                </Button>
+                <Button type="submit" disabled={pending || guest || perspectiveShort} title={perspectiveShort ? PERSPECTIVE_SHORT : guest ? GUEST_NOTICE : undefined}>
+                  {pending && <Loader2 className="animate-spin" />}
+                  {pending ? "만드는 중…" : "저장하고 프로젝트 만들기"}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

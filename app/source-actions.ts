@@ -1,6 +1,7 @@
 "use server";
 
 import { guestBlock } from "@/lib/auth";
+import { MIN_PERSPECTIVE, perspectiveLength } from "@/lib/perspective";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { aiErrorMessage, classifySource, extractBib, getAiKeyStatus, type BibSuggestion } from "@/lib/ai";
@@ -278,12 +279,14 @@ export async function updatePerspective(projectId: string, text: string): Promis
   const blocked = await guestBlock();
   if (blocked) return blocked;
   if (!(await getProjects()).some((p) => p.id === projectId)) return { ok: false, error: "프로젝트를 찾을 수 없어요." };
+  // 세 칸 합쳐 50자(MIN_PERSPECTIVE) 미만이면 저장하지 않음 (화면에서도 막지만 서버에서 한 번 더)
+  if (perspectiveLength(text) < MIN_PERSPECTIVE) return { ok: false, error: `나의 관점을 세 칸 합쳐 ${MIN_PERSPECTIVE}자 이상 적어 주세요.` };
   try {
     const r = await getProjectResearch(projectId);
     const { changed } = await saveProjectResearch(projectId, {
       purpose: r.purpose,
       keywords: r.keywords,
-      perspective: String(text ?? "").trim().slice(0, 2000),
+      perspective: String(text ?? "").trim().slice(0, 2400),
       questions: r.questions,
       outline: r.outline,
     });

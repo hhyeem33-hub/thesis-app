@@ -1,6 +1,7 @@
 "use server";
 
 import { guestBlock } from "@/lib/auth";
+import { perspectiveLength } from "@/lib/perspective";
 import { execFile } from "child_process";
 import { randomUUID } from "crypto";
 import { existsSync, promises as fs } from "fs";
@@ -72,8 +73,9 @@ export async function createProject(input: {
   const name = input.name.trim();
   const topic = (input.topic ?? "").trim().slice(0, 500);
   const description = (input.description.trim() || topic).slice(0, 500);
-  const perspective = (input.perspective ?? "").trim().slice(0, 2000);
-  if (perspective.length < MIN_PERSPECTIVE) return { ok: false, error: `나의 관점을 ${MIN_PERSPECTIVE}자 이상 적어야 프로젝트를 만들 수 있어요.` };
+  const perspective = (input.perspective ?? "").trim().slice(0, 2400);
+  // 세 칸(① 이유 ② 주장 ③ 보여 줄 것)을 합친 글자 수로 검사 — 칸 이름은 세지 않음
+  if (perspectiveLength(perspective) < MIN_PERSPECTIVE) return { ok: false, error: `나의 관점을 ${MIN_PERSPECTIVE}자 이상 적어야 프로젝트를 만들 수 있어요.` };
 
   let projects: Project[];
   try {

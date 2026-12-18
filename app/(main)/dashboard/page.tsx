@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { ArrowRight, Check, ChevronRight, Circle, ExternalLink } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Circle, CircleAlert, Compass, ExternalLink } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { DataError } from "@/components/data-error";
 import { PageHeader } from "@/components/page-header";
@@ -13,6 +13,7 @@ import { getDoc } from "@/lib/documents";
 import { guessRegion } from "@/lib/material-type";
 import { ONLINE } from "@/lib/online";
 import { driveViewUrl, hasPdf } from "@/lib/pdf-link";
+import { perspectiveLine } from "@/lib/perspective";
 import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
@@ -62,6 +63,7 @@ async function DashboardContent() {
     return <DataError error={e} />;
   }
   const { project, sources, doc, research } = data;
+  const pvLine = perspectiveLine(research?.perspective);
   if (!project)
     return (
       <>
@@ -191,6 +193,27 @@ async function DashboardContent() {
           </Link>
         )}
       </nav>
+
+      {/* 나의 관점 한 줄 (주장 → 이유 → 보여 줄 것 중 먼저 있는 것). 누르면 ① 연구 설계 카드에서 고침 */}
+      {pvLine ? (
+        <Link
+          href="/research"
+          title="① 연구 설계에서 고치기"
+          className="jelly flex items-center gap-2 rounded-full border border-jelly/50 bg-card px-4 py-2 text-sm hover:bg-accent"
+        >
+          <Compass className="size-4 shrink-0 text-primary" />
+          <span className="shrink-0 font-semibold">나의 관점</span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{pvLine}</span>
+          <ChevronRight className="size-4 shrink-0 text-gold" />
+        </Link>
+      ) : (
+        <Link href="/research" className="jelly flex items-center gap-2 rounded-full border border-gold/60 bg-gold/10 px-4 py-2 text-sm hover:bg-gold/20">
+          <CircleAlert className="size-4 shrink-0 text-gold" />
+          <span className="font-semibold">나의 관점이 아직 없어요</span>
+          <span className="text-muted-foreground">— 적어야 ④ 챕터 집필을 시작할 수 있어요</span>
+          <ChevronRight className="ml-auto size-4 shrink-0 text-gold" />
+        </Link>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="자료" value={mine.length} unit="개" note={`제외 ${mine.length - active.length}개`} href="/sources" />

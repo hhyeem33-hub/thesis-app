@@ -61,7 +61,7 @@ export async function saveProjectResearch(projectId: string, next: Omit<ProjectR
  * AI가 판단할 때 쓸 기준. 프로젝트 연구 설정이 비어 있으면 예전 '연구 설정'(주제·키워드)을 쓴다.
  */
 export async function researchBasis(projectId: string | null) {
-  const has = (r: ProjectResearchRecord) => !!(r.purpose || r.keywords.length || r.questions.length || r.outline.length);
+  const has = (r: ProjectResearchRecord) => !!(r.purpose || r.perspective?.trim() || r.keywords.length || r.questions.length || r.outline.length);
   if (projectId) {
     const r = await getProjectResearch(projectId);
     if (has(r)) return { ...r, projectId };

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { DataError } from "@/components/data-error";
 import { OutlineStudio } from "@/components/outline-studio";
 import { PageHeader } from "@/components/page-header";
+import { PerspectiveGate } from "@/components/perspective-dialog";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
 import { buttonVariants } from "@/components/ui/button";
 import { WriteEditor, type WriteStep } from "@/components/write-editor";
@@ -13,6 +14,7 @@ import { pickProject } from "@/lib/current-project";
 import { ONLINE } from "@/lib/db";
 import { emptyDoc, getDoc, listDrafts, listVersions } from "@/lib/documents";
 import { listTemplates } from "@/lib/hwpx";
+import { getProjectResearch } from "@/lib/research";
 import { getSources } from "@/lib/sources";
 import { getProjects } from "@/lib/store";
 import { outlineHeadings } from "@/lib/writing";
@@ -27,6 +29,8 @@ const STEPS: Record<Step, { title: string; note: string }> = {
   export: { title: "출력", note: "학교 논문양식(논문양식.hwpx)으로 PDF · DOCX · HWPX 내보내기" },
   feedback: { title: "교수님 피드백 반영", note: "고칠 목록으로 나눠 하나씩 반영해요." },
 };
+// ④ 챕터 집필 화면(장별 집필·AI 검토·피드백): 나의 관점이 비어 있으면 팝업이 먼저 뜨고, 적기 전에는 열리지 않음
+const GATED: Step[] = ["chapters", "review", "feedback"];
 const stepOf = (s?: string): Step => (s && s in STEPS ? (s as Step) : "chapters");
 
 export default function WritePage({ searchParams }: { searchParams: Promise<{ project?: string; step?: string }> }) {
@@ -48,16 +52,17 @@ async function WriteContent({ searchParams }: { searchParams: Promise<{ project?
     const projects = await getProjects();
     const project = await pickProject(projects, wanted);
     if (project) {
-      const [doc, sources, versions, drafts, templates, key] = await Promise.all([
+      const [doc, sources, versions, drafts, templates, key, research] = await Promise.all([
         getDoc(project.id),
         getSources(),
         listVersions(project.id),
         listDrafts(),
         ONLINE ? Promise.resolve([]) : listTemplates(),
         getAiKeyStatus(),
+        getProjectResearch(project.id),
       ]);
       const { outline } = await chapterOutline(project.id);
-      data = { project, doc, sources, versions, drafts, templates, outline, hasKey: key.source !== "none" };
+      data = { project, doc, sources, versions, drafts, templates, outline, hasKey: key.source !== "none", hasPerspective: !!research.perspective.trim() };
     }
   } catch (e) {
     return <DataError error={e} />;
@@ -72,7 +77,14 @@ async function WriteContent({ searchParams }: { searchParams: Promise<{ project?
         </Link>
       </>
     );
-  const { project, doc, sources, versions, drafts, templates, outline, hasKey } = data;
+  const { project, doc, sources, versions, drafts, templates, outline, hasKey, hasPerspective } = data;
+  if (GATED.includes(step) && !hasPerspective)
+    return (
+      <>
+        {header}
+        <PerspectiveGate key={project.id} projectId={project.id} projectName={project.name} />
+      </>
+    );
   const d = doc ?? emptyDoc(project.id, "");
 
   if (step === "outline") {

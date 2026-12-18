@@ -162,7 +162,9 @@ export async function writeDraft(input: { topic: string; purpose: string; method
           input.research ? `
 
 [프로젝트 연구 설정 — 이 기준에 맞춰 쓴다. 목차가 있으면 그 순서를 따른다]
-${basisText(input.research)}` : ""
+${basisText(input.research)}
+
+${perspectiveBlock(input.research.perspective)}` : ""
         }`,
       },
     ],
@@ -624,7 +626,7 @@ export async function outlineAdvice(input: {
     messages: [
       {
         role: "user",
-        content: `[연구 설정]\n${basisText(input.research)}\n\n[글 종류·분량] ${input.kind} · 목표 ${input.pages}쪽\n\n[지금 목차]\n${input.outline || "(아직 없음)"}\n\n[자료 분석 결과]\n${input.analysis.slice(0, 40_000)}\n\n${ask}`,
+        content: `[연구 설정]\n${basisText(input.research)}\n\n${perspectiveBlock(input.research.perspective)}\n\n[글 종류·분량] ${input.kind} · 목표 ${input.pages}쪽\n\n[지금 목차]\n${input.outline || "(아직 없음)"}\n\n[자료 분석 결과]\n${input.analysis.slice(0, 40_000)}\n\n${ask}`,
       },
     ],
   });
