@@ -1,3 +1,4 @@
+import { cleanStr } from "./safe-text";
 import { createHash, randomUUID } from "crypto";
 import { existsSync, promises as fs } from "fs";
 import path from "path";
@@ -70,7 +71,7 @@ export async function addSources(items: NewSource[], projectId: string | null) {
       title,
       type: it.type,
       origin: it.origin.trim().slice(0, 1000),
-      content: it.content.trim().slice(0, MAX_CONTENT),
+      content: cleanStr(it.content.trim(), MAX_CONTENT),
       createdAt: now,
       updatedAt: now,
       classification: null,

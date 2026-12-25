@@ -1,3 +1,4 @@
+import { cut } from "./safe-text";
 import { createHash } from "crypto";
 import { basisText, tidyParagraph, translateQuotes, writeAbstract, writeMethod, type ChapterSourceInput } from "./ai";
 import { countChars, dropNeed, MARK_RE, NEED, newFootnoteId, footnoteCitation } from "./bib";
@@ -115,7 +116,7 @@ async function paragraph(projectId: string, t: Extract<TidyTask, { kind: "para" 
   const picked = t.sourceIds.map((id) => all.find((s) => s.id === id)).filter((s): s is Source => !!s);
   const contents = await getSourceContents(picked.map((s) => s.id));
   const inputs = picked.map(
-    (s, i): ChapterSourceInput => ({ key: `S${i + 1}`, label: citeLabel(s).label, title: s.title, meta: "", summary: s.classification?.summary ?? "", excerpt: (contents.get(s.id) ?? "").slice(0, 1800), topic: "", analysis: "" })
+    (s, i): ChapterSourceInput => ({ key: `S${i + 1}`, label: citeLabel(s).label, title: s.title, meta: "", summary: s.classification?.summary ?? "", excerpt: cut(contents.get(s.id) ?? "", 1800), topic: "", analysis: "" })
   );
   const names = all.map((s) => citeLabel(s).name);
   const sentences = splitSentences(t.text);

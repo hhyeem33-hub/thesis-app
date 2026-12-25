@@ -1,3 +1,4 @@
+import { cleanStr } from "@/lib/safe-text";
 import { revalidatePath } from "next/cache";
 import { aiErrorMessage, isTimeout } from "@/lib/ai";
 import { guestBlock } from "@/lib/auth";
@@ -10,7 +11,7 @@ export const maxDuration = 120;
 const LIMIT_MS = 100_000;
 const MAX_TEXT = 130_000;
 
-const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+const str = cleanStr;
 const entries = (v: unknown, max: number) => (v && typeof v === "object" ? Object.entries(v as Record<string, unknown>).slice(0, max) : []);
 const KEY = /^[a-z0-9]{1,12}:.{1,200}$/;
 

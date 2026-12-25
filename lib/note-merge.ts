@@ -1,3 +1,4 @@
+import { cut } from "./safe-text";
 import { fromBlocks, isProse, toBlocks } from "./final-tidy";
 import { MARK_RE, newFootnoteId } from "./bib";
 import { splitSentences } from "./draft-tidy";
@@ -21,7 +22,7 @@ export function claimsOf(body: string, footnotes: Footnote[]): Claim[] {
         for (const c of citesOf(notes.get(id))) {
           // 이미 합친 각주는 문단 전체가 근거 문장
           const text = notes.get(id)?.cites ? list.map((x) => x.text).join(" ") : /^(?:이|그|또한|특히)\s?/.test(s.text) && i ? `${list[i - 1].text} ${s.text}` : s.text;
-          if (!c.page) out.push({ key: claimKey(id, c.sourceId), sourceId: c.sourceId, text: text.replace(MARK_RE, "").trim().slice(0, 900) });
+          if (!c.page) out.push({ key: claimKey(id, c.sourceId), sourceId: c.sourceId, text: cut(text.replace(MARK_RE, "").trim(), 900) });
         }
     });
   }

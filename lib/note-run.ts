@@ -1,3 +1,4 @@
+import { cut } from "./safe-text";
 import { createHash } from "crypto";
 import { locateQuotes } from "./ai";
 import { countChars, footnoteNumbers, MARK_RE } from "./bib";
@@ -52,7 +53,7 @@ export async function beginNotes(projectId: string): Promise<NoteStart | { ok: f
     const needBib = lacksBib(s) && !doc.noteBib?.[id];
     const mine = claims.get(id) ?? [];
     if (!mine.length && !needBib) return [];
-    return [{ sourceId: id, label: citeLabel(s).label, title: s.title.slice(0, 120), driveId: s.bib?.pdf?.driveId ?? "", range: s.bib?.pages ?? "", claims: mine, needBib }];
+    return [{ sourceId: id, label: citeLabel(s).label, title: cut(s.title, 120), driveId: s.bib?.pdf?.driveId ?? "", range: s.bib?.pages ?? "", claims: mine, needBib }];
   });
   return { ok: true, base: hashOf(doc), versionId: version.id, jobs };
 }
@@ -70,7 +71,7 @@ export async function locate(input: { title: string; pages: string[]; claims: Cl
   if (input.needBib) {
     // 첫 두 장에 정말 적혀 있는 값만
     const head = input.pages.slice(0, 2).join("\n");
-    const name = (v: string) => v.trim().slice(0, 100);
+    const name = (v: string) => cut(v.trim(), 100);
     if (name(draft.journal).length >= 3 && writtenIn(draft.journal, head)) {
       bib.journal = name(draft.journal);
       const num = (v: string) => v.match(/\d{1,4}/)?.[0].replace(/^0+(?=\d)/, "") ?? "";
@@ -118,7 +119,7 @@ export async function finishNotes(projectId: string, input: NoteFinish): Promise
   const cites = merged.footnotes.filter((f) => live.has(f.id)).flatMap(citesOf).filter((c) => byId.has(c.sourceId) && !isWeb(byId.get(c.sourceId)!));
   const lost = new Map<string, number>();
   for (const c of cites) if (!c.page) lost.set(c.sourceId, (lost.get(c.sourceId) ?? 0) + 1);
-  const undated = web.filter((id) => !dates[id]).map((id) => `날짜를 찾지 못한 기사·웹자료: ${citeLabel(byId.get(id)!).label} 「${byId.get(id)!.title.slice(0, 60)}」`);
+  const undated = web.filter((id) => !dates[id]).map((id) => `날짜를 찾지 못한 기사·웹자료: ${citeLabel(byId.get(id)!).label} 「${cut(byId.get(id)!.title, 60)}」`);
   const report: NoteReport = {
     at: new Date().toISOString(),
     beforeVersion: input.versionId,
@@ -126,7 +127,7 @@ export async function finishNotes(projectId: string, input: NoteFinish): Promise
     after: noteStat(next, sources),
     found: cites.filter((c) => c.page).length,
     wanted: cites.length,
-    missing: [...lost].map(([id, count]) => ({ label: citeLabel(byId.get(id)!).label, title: byId.get(id)!.title.slice(0, 120), count, why: input.why[id] || "원문에서 근거 문장을 찾지 못함" })),
+    missing: [...lost].map(([id, count]) => ({ label: citeLabel(byId.get(id)!).label, title: cut(byId.get(id)!.title, 120), count, why: input.why[id] || "원문에서 근거 문장을 찾지 못함" })),
     filled: Object.entries(input.bibs).flatMap(([id, b]) => (cited.has(id) && Object.keys(b).length ? [`${citeLabel(byId.get(id)!).label} — ${[b.journal && `『${b.journal}』`, b.volume && `${b.volume}권`, b.issue && `${b.issue}호`, b.publisher].filter(Boolean).join(" ")}`] : [])),
     notes: [...input.notes, ...undated],
   };

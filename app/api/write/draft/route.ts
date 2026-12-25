@@ -1,3 +1,4 @@
+import { cleanStr } from "@/lib/safe-text";
 import { aiErrorMessage, isTimeout } from "@/lib/ai";
 import { guestBlock } from "@/lib/auth";
 import { draftPart, planDraft, tidyDraft } from "@/lib/chapter-draft";
@@ -11,7 +12,7 @@ export const maxDuration = 120;
 /** 버셀이 끊기 전에 우리가 먼저 멈추고 그 부분만 다시 하게 한다 */
 const LIMIT_MS = 100_000;
 
-const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+const str = cleanStr;
 
 /** 화면이 돌려보낸 개요를 길이 제한에 맞춰 정리 */
 function cleanPlan(v: unknown): PlanPart[] {

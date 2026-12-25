@@ -1,3 +1,4 @@
+import { cut } from "./safe-text";
 import { basisText, findRepeats, matchTopic, planSection, toKorean, writeIntro, writePart, type ChapterSourceInput } from "./ai";
 import { countChars, footnoteCitation, MARK_RE, newFootnoteId } from "./bib";
 import { citeLabel, dropPages, isAcademic, nameSources } from "./cite-label";
@@ -136,7 +137,7 @@ async function toInputs(picked: Source[], excerpt: number) {
       title: s.title,
       meta: meta(s),
       summary: c?.summary ?? "",
-      excerpt: (contents.get(s.id) ?? "").slice(0, excerpt),
+      excerpt: cut(contents.get(s.id) ?? "", excerpt),
       topic: topicOf(s),
       analysis: [keywords.length ? `키워드 ${keywords.join(", ")}` : "", c?.reason ? `관련 이유 ${c.reason}` : "", c?.decision?.note ? `연구자 메모 ${c.decision.note}` : ""]
         .filter(Boolean)

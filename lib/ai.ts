@@ -1,3 +1,4 @@
+import { cut, dropLoneJson } from "./safe-text";
 import { digest } from "./final-tidy";
 import { promises as fs } from "fs";
 import path from "path";
@@ -82,7 +83,11 @@ export async function deleteApiKey() {
 async function getClient(apiKey?: string) {
   const key = apiKey || (await getApiKey());
   if (!key) throw new Error("API 키가 없어요. 설정 화면의 ‘AI 연결’에서 키를 넣어 주세요.");
-  return new Anthropic({ apiKey: key });
+  return new Anthropic({
+    apiKey: key,
+    // 반쪽 글자가 하나라도 있으면 400 오류가 나므로, 모든 AI 요청을 보내기 직전에 뺌
+    fetch: (url, init) => fetch(url, typeof init?.body === "string" ? { ...init, body: dropLoneJson(init.body) } : init),
+  });
 }
 
 /** 시간 초과(우리가 정한 제한 또는 서버 응답 지연)인지 */
@@ -222,7 +227,7 @@ export function perspectiveBlock(perspective?: string) {
   const p = perspective?.trim();
   if (!p) return "";
   return `[나의 관점 — 연구자가 직접 쓴 것. 글의 방향을 이 관점에 맞춘다]
-${p.slice(0, 2000)}
+${cut(p, 2000)}
 - 논지·해석·강조점·장 사이 연결을 이 관점에 맞춰 쓴다. 관점과 다른 결과가 자료에 있으면 숨기지 말고 그대로 쓴 뒤 관점과의 차이를 밝힌다.
 - 관점은 방향일 뿐 근거가 아니다. 관점을 뒷받침하려고 자료에 없는 사실·수치를 지어내지 않는다.`;
 }
@@ -297,7 +302,7 @@ export async function classifySource(input: {
 }) {
   const client = await getClient();
   const content =
-    input.content.length > CLASSIFY_CHARS ? `${input.content.slice(0, CLASSIFY_CHARS)}
+    input.content.length > CLASSIFY_CHARS ? `${cut(input.content, CLASSIFY_CHARS)}
 …(앞부분만)` : input.content;
   const response = await client.messages.parse({
     model: AI_MODEL,
@@ -685,7 +690,7 @@ export async function extractBib(input: { title: string; text: string }) {
     max_tokens: 1500,
     output_config: { effort: "low", format: zodOutputFormat(BibSchema) },
     system: BIB_SYSTEM,
-    messages: [{ role: "user", content: `[앱에 저장된 제목] ${input.title}\n\n[PDF 첫 쪽 글자]\n${input.text.slice(0, 6000)}` }],
+    messages: [{ role: "user", content: `[앱에 저장된 제목] ${input.title}\n\n[PDF 첫 쪽 글자]\n${cut(input.text, 6000)}` }],
   });
   if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
   return response.parsed_output;
@@ -778,7 +783,7 @@ export async function translateQuotes(items: { quote: string; translation: strin
     `중국 소비자 후기의 문장을 논문에 인용할 한국어로 옮긴다. 뜻을 더하거나 빼지 않고 문장 그대로 옮기며, 중국어 낱말을 남기지 않는다 (褪黑素 → 멜라토닌).
 후기 말투(구어체 “~했어요”)로, 문장마다 하나씩, 받은 순서와 개수 그대로 돌려준다.
 
-${items.map((x, i) => `${i + 1}. ${x.quote}\n   (후기 전체 번역 참고: ${x.translation.slice(0, 700)})`).join("\n")}`,
+${items.map((x, i) => `${i + 1}. ${x.quote}\n   (후기 전체 번역 참고: ${cut(x.translation, 700)})`).join("\n")}`,
     { ...opts, system: "너는 한·중 번역가다. 원문에 있는 뜻만 옮긴다." }
   );
 }
@@ -868,7 +873,7 @@ export async function classifyReview(input: { text: string; country: string; pla
     messages: [
       {
         role: "user",
-        content: `[국가] ${input.country || "모름"} [플랫폼] ${input.platform || "모름"} [제품] ${input.product || "모름"}\n\n[후기 원문]\n${input.text.slice(0, 4000)}${
+        content: `[국가] ${input.country || "모름"} [플랫폼] ${input.platform || "모름"} [제품] ${input.product || "모름"}\n\n[후기 원문]\n${cut(input.text, 4000)}${
           chinese ? "\n\n※ 이 후기는 중국어다. translation 칸에 후기 전체의 한국어 번역을 반드시 쓴다. quote 는 중국어 원문 그대로 둔다." : ""
         }`,
       },
@@ -925,7 +930,7 @@ export async function outlineAdvice(input: {
     messages: [
       {
         role: "user",
-        content: `[연구 설정]\n${basisText(input.research)}\n\n${perspectiveBlock(input.research.perspective)}\n\n[글 종류·분량] ${input.kind} · 목표 ${input.pages}쪽\n\n[지금 목차]\n${input.outline || "(아직 없음)"}\n\n[자료 분석 결과]\n${input.analysis.slice(0, 40_000)}\n\n${ask}`,
+        content: `[연구 설정]\n${basisText(input.research)}\n\n${perspectiveBlock(input.research.perspective)}\n\n[글 종류·분량] ${input.kind} · 목표 ${input.pages}쪽\n\n[지금 목차]\n${input.outline || "(아직 없음)"}\n\n[자료 분석 결과]\n${cut(input.analysis, 40_000)}\n\n${ask}`,
       },
     ],
   });
@@ -962,7 +967,7 @@ export async function reviewManuscript(input: { body: string }) {
     max_tokens: 8000,
     output_config: { effort: "low", format: zodOutputFormat(ManuscriptReviewSchema) },
     system: REVIEW_SYSTEM_MS,
-    messages: [{ role: "user", content: `[원고] (각주가 있는 문장 끝에는 [각주] 표시)\n${input.body.slice(0, 80_000)}` }],
+    messages: [{ role: "user", content: `[원고] (각주가 있는 문장 끝에는 [각주] 표시)\n${cut(input.body, 80_000)}` }],
   });
   if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
   return response.parsed_output.issues;
@@ -991,7 +996,7 @@ export async function planFeedback(input: { feedback: string; headings: string[]
     messages: [
       {
         role: "user",
-        content: `[교수님 피드백]\n${input.feedback.slice(0, 8000)}\n\n[목차]\n${input.headings.join("\n") || "(없음)"}\n\n[원고 앞부분]\n${input.body.slice(0, 20_000)}`,
+        content: `[교수님 피드백]\n${cut(input.feedback, 8000)}\n\n[목차]\n${input.headings.join("\n") || "(없음)"}\n\n[원고 앞부분]\n${cut(input.body, 20_000)}`,
       },
     ],
   });

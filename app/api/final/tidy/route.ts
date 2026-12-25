@@ -1,3 +1,4 @@
+import { cleanStr } from "@/lib/safe-text";
 import { revalidatePath } from "next/cache";
 import { aiErrorMessage, isTimeout } from "@/lib/ai";
 import { guestBlock } from "@/lib/auth";
@@ -9,7 +10,7 @@ import { getProjects } from "@/lib/store";
 export const maxDuration = 120;
 const LIMIT_MS = 100_000;
 
-const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+const str = cleanStr;
 const list = <T,>(v: unknown, max: number): Partial<T>[] => (Array.isArray(v) ? v.slice(0, max).filter((x) => x && typeof x === "object") : []);
 const count = (v: unknown) => Math.max(0, Math.min(9999, Math.floor(Number(v) || 0)));
 const blocksOf = (v: unknown) => (Array.isArray(v) ? v.slice(0, 5000).map((b) => str(b, 30_000)) : []);
