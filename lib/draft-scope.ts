@@ -1,3 +1,4 @@
+import { citesOf } from "./notes";
 import { stripMarks } from "./draft-parts";
 import { splitSentences } from "./draft-tidy";
 import { sectionState, type OutlineItem } from "./outline-plan";
@@ -57,9 +58,9 @@ export function toldBefore(doc: { body: string; footnotes: Footnote[] } | null, 
   for (let i = 0; i < index; i++) {
     const draft = pending.find((d) => d.chapter === items[i].raw);
     const body = draft?.body ?? (doc ? sectionState(doc.body, items, i).text : "");
-    const source = new Map((draft?.footnotes ?? doc?.footnotes ?? []).map((f) => [f.id, f.sourceId]));
+    const source = new Map((draft?.footnotes ?? doc?.footnotes ?? []).map((f) => [f.id, citesOf(f as Footnote).map((c) => c.sourceId)]));
     for (const s of splitSentences(body)) {
-      const sourceIds = [...new Set(s.marks.map((id) => source.get(id)).filter((x): x is string => !!x))];
+      const sourceIds = [...new Set(s.marks.flatMap((id) => source.get(id) ?? []))];
       out.push({ where: items[i].raw, text: stripMarks(s.text).replace(/\s*\[보완 필요\]/g, "").trim(), sourceIds, lead: s.first });
     }
   }

@@ -1,4 +1,5 @@
 import { countChars, dropNeed, MARK_RE, NEED } from "./bib";
+import { citesOf } from "./notes";
 import { splitSentences } from "./draft-tidy";
 import { materialTypeOf } from "./material-type";
 import { regionOf } from "./chapter4";
@@ -234,8 +235,8 @@ export function startTidy(input: { projectId: string; blocks: string[]; footnote
   let blocks = plainForm(input.blocks);
 
   // 3장: 3.1 은 앱 숫자로 다시 쓰고, 3.2~3.4 는 소절을 새로 짠다
-  const noteOf = new Map(footnotes.map((f) => [f.id, f.sourceId]));
-  const cited = new Set([...fromBlocks(blocks).matchAll(MARK_RE)].map((m) => noteOf.get(m[1])).filter((x): x is string => !!x));
+  const noteOf = new Map(footnotes.map((f) => [f.id, citesOf(f).map((c) => c.sourceId)]));
+  const cited = new Set([...fromBlocks(blocks).matchAll(MARK_RE)].flatMap((m) => noteOf.get(m[1]) ?? []));
   let where = places(blocks);
   const method = where.find((p) => p.level === 1 && /연구\s*(의\s*)?(방법|설계)/.test(p.top))?.chapter;
   const hasReviews = input.reviews.some(countable);
@@ -315,7 +316,7 @@ export function startTidy(input: { projectId: string; blocks: string[]; footnote
 
   // 문단: 앞이 빠진 첫 문장, [보완 필요], 후기 분석과 어긋나는 말
   where = places(blocks);
-  const source = new Map(footnotes.map((f) => [f.id, f.sourceId]));
+  const source = new Map(footnotes.map((f) => [f.id, citesOf(f).map((c) => c.sourceId)]));
   const own = new Set<number>();
   let review = false;
   blocks.forEach((b, i) => {
@@ -339,7 +340,7 @@ export function startTidy(input: { projectId: string; blocks: string[]; footnote
       section: [where[i].top, where[i].section, where[i].head].filter((t, k, all) => t && all.indexOf(t) === k).join(" > "),
       prev: joined ? blocks[before].slice(-900) : "",
       text: b,
-      sourceIds: [...new Set([...b.matchAll(MARK_RE)].map((m) => source.get(m[1])).filter((x): x is string => !!x))].slice(0, 6),
+      sourceIds: [...new Set([...b.matchAll(MARK_RE)].flatMap((m) => source.get(m[1]) ?? []))].slice(0, 6),
       subject,
       flagged,
     });

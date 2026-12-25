@@ -4,7 +4,7 @@ import { existsSync, promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { buildReferences, docToManuscript } from "./bib";
-import { shortNotes } from "./citation";
+import { formatNotes } from "./notes";
 import { buildHwpxJs } from "./hwpx-js";
 import { ONLINE } from "./online";
 import type { ThesisDoc } from "./types";
@@ -77,9 +77,9 @@ export async function removeTemplate(id: string) {
 /** 글쓰기 원고 → hwpx 원고 JSON (파이썬·TypeScript 판 공용) */
 function hwpxManuscript(doc: ThesisDoc, sources: Awaited<ReturnType<typeof getSources>>) {
   // 글 종류와 상관없이 학교 논문양식 하나(form journal): 제목 → 이름＊＊ → ＜목  차＞(장만) → 본문 → 참고문헌.
-  // 참고문헌은 바꾸기 전 원고(각주)로, 자료 각주의 글은 양식처럼 "저자(연도:쪽) 참고.", 초록은 원고에만 두고 출력에서 뺌
+  // 참고문헌은 바꾸기 전 원고(각주)로, 자료 각주는 처음은 전체 서지·다음부터 저자(연도:쪽), 초록은 원고에만 두고 출력에서 뺌
   const references = buildReferences(doc, sources).map((r) => r.text);
-  const out = { ...shortNotes(doc, sources), abstract: "", keywords: "", abstractEn: "", keywordsEn: "", abstractZh: "", keywordsZh: "" };
+  const out = { ...formatNotes(doc, sources), abstract: "", keywords: "", abstractEn: "", keywordsEn: "", abstractZh: "", keywordsZh: "" };
   const manuscript = { ...docToManuscript(out, references), form: "journal" as const };
   // 쓰는 중인 원고도 내보낼 수 있게 장 1개부터 허용 (장이 하나도 없으면 docToManuscript 가 본문을 ‘서론’으로 묶음)
   if (!manuscript.chapters.length || !manuscript.chapters.some((c) => c.blocks.length || c.sections.length))

@@ -1,5 +1,5 @@
 import { dropNeed, footnoteNumbers, MARK_RE } from "./bib";
-import { shortNotes } from "./citation";
+import { formatNotes } from "./notes";
 import { parseTable } from "./table";
 import type { Bib, Footnote, Source, ThesisDoc } from "./types";
 
@@ -7,7 +7,7 @@ import type { Bib, Footnote, Source, ThesisDoc } from "./types";
 // 장 "# " → 1. / 절 "## " → 1.1. / 목 "### " → 1.1.1, 각주 [^id] → 본문 순서 번호
 
 export type ExportDoc = Pick<ThesisDoc, "title" | "author" | "affiliation" | "body" | "footnotes" | "abstract" | "keywords" | "plan"> &
-  Partial<Pick<ThesisDoc, "abstractEn" | "keywordsEn" | "abstractZh" | "keywordsZh">>;
+  Partial<Pick<ThesisDoc, "abstractEn" | "keywordsEn" | "abstractZh" | "keywordsZh" | "noteBib">>;
 
 /**
  * 출력 양식: journal = 학교 학술지 양식(A4 · 여백 위20 아래15 좌우30mm · 명조 · 제목 14pt 가운데 · 이름 11.5pt 오른쪽＊＊ ·
@@ -67,10 +67,10 @@ export function outline(
   references: string[],
   opts: { toc?: boolean; form?: PaperForm; sources?: (Pick<Source, "id" | "title"> & { bib?: Bib | null })[] } = {}
 ): Outline {
-  // 글 종류와 상관없이 학교 논문양식(논문양식.hwpx) 하나: 표지·초록 없음, 자료 각주 = "저자(연도:쪽) 참고."
+  // 글 종류와 상관없이 학교 논문양식(논문양식.hwpx) 하나: 표지·초록 없음, 자료 각주 = 처음은 전체 서지, 다음부터 저자(연도:쪽)
   // 참고문헌은 바꾸기 전 원고로 만든 것을 그대로 받는다. opts.form 은 예전 호출 호환용(무시)
   const form: PaperForm = "journal";
-  const doc = opts.sources ? shortNotes(doc0, opts.sources) : doc0;
+  const doc = opts.sources ? formatNotes(doc0, opts.sources) : doc0;
   const numbers = footnoteNumbers(doc.body);
   const fnText = new Map(doc.footnotes.map((f) => [f.id, f.text]));
   const notes: string[] = [];
@@ -242,7 +242,7 @@ export function toHtml(o: Outline, opts: { print?: boolean } = {}) {
   .toc .l2 { padding-left: 3em; }
   .toc.full { width: auto; max-width: none; border: 0; font-size: 10pt; line-height: 1.9; }
   .toc.full .l0 { font-weight: bold; margin-top: .3rem; }
-  .notes { margin-top: 2rem; padding-top: .4rem; font-size: 8.5pt; line-height: 1.6; }
+  .notes { margin-top: 2rem; padding-top: .4rem; font-size: 9pt; line-height: 1.3; }
   .notes::before { content: ""; display: block; width: 40%; border-top: 1px solid #555; margin-bottom: .4rem; }
   .notes p { text-indent: 0; }
   .notes ol { padding-left: 1.4rem; margin: 0; }
@@ -543,7 +543,7 @@ export async function toDocx(o: Outline): Promise<Blob> {
   }
   const footnotes: Record<number, { children: InstanceType<typeof Paragraph>[] }> = {};
   o.notes.forEach((n, i) => {
-    footnotes[i + 1] = { children: [new Paragraph({ children: [new TextRun({ text: n, size: 18, font: FONT })] })] };
+    footnotes[i + 1] = { children: [new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { line: 288, before: 0, after: 0 }, children: [new TextRun({ text: n, size: 18, font: FONT })] })] };
   });
   const doc = new Document({
     creator: o.author || "논문작업실",

@@ -24,6 +24,16 @@ async function cleanDoc(d: Omit<ThesisDoc, "updatedAt">): Promise<ThesisDoc | st
     id: String(f.id).slice(0, 12),
     text: String(f.text ?? "").slice(0, 2000),
     sourceId: f.sourceId ? String(f.sourceId) : null,
+    ...(Array.isArray(f.cites) && f.cites.length
+      ? {
+          cites: f.cites.slice(0, 60).map((c) => ({
+            sourceId: String(c.sourceId).slice(0, 200),
+            ...(c.page ? { page: String(c.page).slice(0, 40) } : {}),
+            ...(c.date ? { date: String(c.date).slice(0, 20) } : {}),
+          })),
+          made: String(f.made ?? "").slice(0, 2000),
+        }
+      : {}),
   }));
   const out: ThesisDoc = {
     projectId: d.projectId,
@@ -55,6 +65,8 @@ async function cleanDoc(d: Omit<ThesisDoc, "updatedAt">): Promise<ThesisDoc | st
   if (stored?.review) out.review = stored.review;
   if (stored?.feedback) out.feedback = stored.feedback;
   if (stored?.finalTidy) out.finalTidy = stored.finalTidy;
+  if (stored?.noteTidy) out.noteTidy = stored.noteTidy;
+  if (stored?.noteBib) out.noteBib = stored.noteBib;
   return out;
 }
 

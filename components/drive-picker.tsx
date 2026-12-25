@@ -148,7 +148,7 @@ async function download(doc: PickedDoc, token: string): Promise<File> {
  * 자료 수집 화면이 Google Drive 탭을 바로 열 수 있게 밖에서도 쓴다.
  */
 /** 구글 로그인 뒤 할 일: 파일 고르기 · 폴더 통째로 · 원문 PDF 연결(원문 PDF 화면으로 돌아감) */
-export type DriveMode = "files" | "folder" | "originals";
+export type DriveMode = "files" | "folder" | "originals" | "footnotes";
 
 /** 구글 로그인 화면으로 이동 (돌아오는 곳은 승인된 /sources/new — 거기서 mode 에 따라 이어서 함) */
 export function startDriveLogin(clientId: string, mode: DriveMode, projectId: string) {
@@ -285,8 +285,8 @@ export function DrivePicker({
         sessionStorage.setItem(SCOPE_MARK, SCOPE);
       }
       // 원문 PDF 화면에서 시작한 로그인이면 그 화면으로 돌려보냄
-      if (back.mode === "originals") {
-        location.replace(`/originals${back.projectId ? `?project=${encodeURIComponent(back.projectId)}` : ""}`);
+      if (back.mode === "originals" || back.mode === "footnotes") {
+        location.replace(`${back.mode === "originals" ? "/originals" : "/final/footnotes"}${back.projectId ? `?project=${encodeURIComponent(back.projectId)}` : ""}`);
         return;
       }
     }

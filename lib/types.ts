@@ -184,6 +184,10 @@ export type Footnote = {
   text: string;
   /** 라이브러리 자료를 출처로 쓴 경우 */
   sourceId: string | null;
+  /** 합친 각주: 이 각주가 가리키는 자료들 (sourceId 는 첫째) */
+  cites?: Cite[];
+  /** 앱이 만든 글. text 와 다르면 사람이 고친 것 */
+  made?: string;
 };
 
 /** 프로젝트 하나의 논문 원고 */
@@ -218,8 +222,35 @@ export type ThesisDoc = {
   feedback?: FeedbackItem[];
   /** ⑤ 최종 정리를 마지막으로 한 결과 (서버만 바꿈) */
   finalTidy?: TidyReport;
+  /** ⑤ 각주 정리를 마지막으로 한 결과 (서버만 바꿈) */
+  noteTidy?: NoteReport;
+  /** 서지 칸이 비어 있을 때 원문 PDF 에서 확인한 학술지·권호 (자료는 바꾸지 않음, 서버만 바꿈) */
+  noteBib?: Record<string, NoteBib>;
   /** 절마다의 보완 목록 (목차 항목 → AI 초안이 남긴 자료 상태·모자란 근거). 출력에는 나오지 않음 */
   gaps?: Record<string, string[]>;
+};
+
+export type Cite = {
+  sourceId: string;
+  /** 원문 PDF 에서 찾은 쪽 ("46", "46, 52") */
+  page?: string;
+  /** 기사·웹자료 날짜 */
+  date?: string;
+};
+export type NoteBib = Partial<Record<"journal" | "volume" | "issue" | "publisher", string>>;
+export type NoteReport = {
+  at: string;
+  /** 정리하기 전 원고 (히스토리 버전 id) */
+  beforeVersion: string;
+  before: { notes: number; pages: number; perPage: number };
+  after: { notes: number; pages: number; perPage: number };
+  /** 쪽수가 필요한 인용 중 찾은 수 (기사·웹자료는 빼고 셈) */
+  found: number;
+  wanted: number;
+  /** 쪽을 못 찾은 자료 */
+  missing: { label: string; title: string; count: number; why: string }[];
+  filled: string[];
+  notes: string[];
 };
 
 export type TidyReport = {

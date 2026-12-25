@@ -16,7 +16,7 @@ import { chapterChars, DOC_KIND_LABEL, missingBib, tocDefault } from "@/lib/writ
 // 최종 원고 화면 (/final): 글쓰기에 저장된 원고만으로 A4 학술 논문 모양을 그린다. 내용은 하나도 만들어 넣지 않는다.
 // 글 종류(학술지·석사·박사)와 상관없이 학교 논문양식(논문양식.hwpx) 하나: 제목 14pt 가운데 → 이름 11.5pt 오른쪽＊＊ →
 // 작은 ＜목  차＞ 표(장만) → 본문(장 1. 13pt 가운데 / 절 1.1. 11pt / 목 1.1.1 10pt · 10pt 180% 양쪽 정렬) → 참고문헌 9pt 내어쓰기.
-// 표지·국문초록은 양식에 없어서 출력에서 뺌(원고의 초록 칸은 그대로). 자료 각주 = "저자(연도:쪽) 참고."
+// 표지·국문초록은 양식에 없어서 출력에서 뺌(원고의 초록 칸은 그대로). 자료 각주 = 처음은 전체 서지, 다음부터 저자(연도:쪽)
 
 type PaperSource = Pick<Source, "id" | "title" | "origin" | "type"> & { bib?: Bib | null };
 
@@ -165,7 +165,7 @@ export function FinalPaper({
         </span>
       </div>
       <p className="no-print -mt-2 text-xs text-muted-foreground">
-        학교 논문양식(논문양식.hwpx): A4 · 여백 위20·아래15·좌우30mm · 한양신명조 · 제목 14pt 가운데 · 이름 11.5pt 오른쪽＊＊ · 작은 ＜목  차＞ 표(장만) · 장 13pt 가운데 / 절 11pt / 목 10pt · 본문 10pt 양쪽 정렬 180% · 출처 각주 “저자(연도:쪽) 참고.” · 참고문헌 9pt 내어쓰기 · 표지·초록은 넣지 않음(원고에는 그대로)
+        학교 논문양식(논문양식.hwpx): A4 · 여백 위20·아래15·좌우30mm · 한양신명조 · 제목 14pt 가운데 · 이름 11.5pt 오른쪽＊＊ · 작은 ＜목  차＞ 표(장만) · 장 13pt 가운데 / 절 11pt / 목 10pt · 본문 10pt 양쪽 정렬 180% · 출처 각주 9pt(처음은 전체 서지, 다음부터 저자(연도:쪽)) · 참고문헌 9pt 내어쓰기 · 표지·초록은 넣지 않음(원고에는 그대로)
       </p>
 
       {empty ? (
@@ -254,9 +254,9 @@ export function FinalPaper({
                       );
                     })}
                   </div>
-                  {/* 이 장의 각주 (자료 각주는 "저자(연도:쪽) 참고.") */}
+                  {/* 이 장의 각주 (자료 각주는 처음은 전체 서지, 다음부터 저자(연도:쪽)) */}
                   {(ids.length > 0 || (ci === 0 && doc.affiliation.trim())) && (
-                    <aside className="mt-4 text-[8.5pt] leading-[1.6] before:mb-1.5 before:block before:w-2/5 before:border-t before:border-black/60 before:content-['']">
+                    <aside className="mt-4 text-[9pt] leading-[1.3] before:mb-1.5 before:block before:w-2/5 before:border-t before:border-black/60 before:content-['']">
                       {ci === 0 && doc.affiliation.trim() && (
                         <p>
                           {star} {doc.affiliation}

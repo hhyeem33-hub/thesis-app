@@ -79,6 +79,7 @@ export const SECTIONS: Section[] = [
     tabs: [
       { title: "최종 원고", href: "/final" },
       { title: "최종 정리", href: "/final/cleanup" },
+      { title: "각주 정리", href: "/final/footnotes" },
       { title: "초록·주제어", href: "/write?step=abstract" },
       { title: "출력 (학교 양식)", href: "/write?step=export" },
     ],

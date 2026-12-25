@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { ProjectsSkeleton } from "@/components/page-skeletons";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { countChars } from "@/lib/bib";
+import { citesOf } from "@/lib/notes";
 import { pickProject } from "@/lib/current-project";
 import { getDoc } from "@/lib/documents";
 import { guessRegion } from "@/lib/material-type";
@@ -87,7 +88,7 @@ async function DashboardContent() {
   const pages = pagesOf(chars, kind);
   const TARGET_PAGES = goalPagesOf(doc?.plan);
   // 참고문헌 = 원고 각주에 쓴 자료 수 (같은 자료는 한 번) · 권장 편수는 글 종류 기본값
-  const refCount = new Set((doc?.footnotes ?? []).map((f) => f.sourceId).filter(Boolean)).size;
+  const refCount = new Set((doc?.footnotes ?? []).flatMap((f) => citesOf(f).map((c) => c.sourceId))).size;
   const refRec = recommendedRefs(kind); // 분량 설정의 목표 쪽수 (없으면 20쪽)
   // 본문 목표 쪽수 = 장별 목표의 합 (초록·목차·참고문헌 빼고). 장별 목표가 없으면 전체 목표
   const bodyGoal = doc?.plan?.targets?.length ? Math.round(doc.plan.targets.reduce((a, b) => a + b, 0) / pageCharsOf(kind)) : TARGET_PAGES;

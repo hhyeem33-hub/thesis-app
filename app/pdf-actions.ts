@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { guestBlock } from "@/lib/auth";
 import { footnoteNumbers } from "@/lib/bib";
+import { citesOf } from "@/lib/notes";
 import { getDoc } from "@/lib/documents";
 import { ONLINE } from "@/lib/online";
 import { matchPdfs, type PdfCandidate, type PdfLink } from "@/lib/pdf-link";
@@ -126,7 +127,7 @@ export async function citedSourceIds(projectId: string): Promise<string[]> {
   const doc = await getDoc(projectId);
   if (!doc) return [];
   const used = footnoteNumbers(doc.body);
-  return [...new Set(doc.footnotes.filter((f) => f.sourceId && used.has(f.id)).map((f) => f.sourceId as string))];
+  return [...new Set(doc.footnotes.filter((f) => used.has(f.id)).flatMap((f) => citesOf(f).map((c) => c.sourceId)))];
 }
 
 /** 원문 받을 목록 엑셀을 드라이브 ‘AI 결과물’ 에 저장 (내 컴퓨터 전용, 같은 이름 있으면 _2) */

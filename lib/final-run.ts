@@ -26,6 +26,7 @@ import {
   type MethodPart,
   type TidyTask,
 } from "./final-tidy";
+import { citesOf } from "./notes";
 import { stripNumber } from "./outline-plan";
 import { getProjectResearch, researchBasis } from "./research";
 import { reviewFacts, reviewSections, type ReviewQuote } from "./review-chapter4";
@@ -301,7 +302,7 @@ export async function finishTidy(projectId: string, input: FinishInput): Promise
     const k = nameOf(g.section);
     if (!gaps[k]?.includes(g.text)) gaps[k] = [...(gaps[k] ?? []), g.text];
   }
-  const cited = new Set(footnotes.filter((f) => f.sourceId && body.includes(`[^${f.id}]`)).map((f) => f.sourceId));
+  const cited = new Set(footnotes.filter((f) => body.includes(`[^${f.id}]`)).flatMap((f) => citesOf(f).map((c) => c.sourceId)));
   const lack = sources.filter((s) => cited.has(s.id)).flatMap((s) => (missingBib(s).length ? [`${citeLabel(s).label} 「${s.title.slice(0, 60)}」 — ${missingBib(s).join("·")} 없음`] : []));
   if (lack.length) gaps["참고문헌 서지 정보"] = lack;
   else delete gaps["참고문헌 서지 정보"];

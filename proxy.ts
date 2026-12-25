@@ -61,5 +61,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // 그림·글꼴·빌드 파일은 건너뛴다
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|cmaps/|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)"],
 };

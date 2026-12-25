@@ -1,5 +1,6 @@
 // 참고문헌·각주·원고 변환 (화면과 서버가 같이 쓰는 순수 함수)
 import type { Manuscript } from "./ai";
+import { citesOf, withNoteBib } from "./notes";
 import { cleanAuthors, mediaOf, nameOf, yearOf } from "./author-name";
 import { parseTable } from "./table";
 import type { Bib, Footnote, Source, ThesisDoc } from "./types";
@@ -146,17 +147,18 @@ export function countChars(body: string) {
 
 /** 각주에 쓴 라이브러리 자료 → 참고문헌 목록 (국문→중문→영문, 그 안에서 저자·제목 순) */
 export function buildReferences(
-  doc: Pick<ThesisDoc, "body" | "footnotes">,
+  doc: Pick<ThesisDoc, "body" | "footnotes"> & Partial<Pick<ThesisDoc, "noteBib">>,
   sources: (Pick<Source, "id" | "title" | "origin" | "type"> & { bib?: Bib | null })[]
 ) {
   const used = footnoteNumbers(doc.body);
   const ids = new Set(
-    doc.footnotes.filter((f) => f.sourceId && used.has(f.id)).map((f) => f.sourceId as string)
+    doc.footnotes.filter((f) => used.has(f.id)).flatMap((f) => citesOf(f).map((c) => c.sourceId))
   );
   const order: Record<RefLang, number> = { ko: 0, zh: 1, en: 2 };
   const collator = { ko: "ko", zh: "zh", en: "en" } as const;
   return sources
     .filter((s) => ids.has(s.id))
+    .map((s) => withNoteBib(s, doc.noteBib))
     .map((s) => ({ id: s.id, lang: refLang(s), key: `${cleanAuthors(s.bib?.authors) || mediaOf(s) || "힣"} ${s.title}`, text: printReference(s), draft: formatReference(s) }))
     .sort((a, b) => order[a.lang] - order[b.lang] || a.key.localeCompare(b.key, collator[a.lang]));
 }

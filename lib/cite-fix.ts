@@ -1,5 +1,6 @@
 import { cleanAuthors, isPersonalMedia, mediaOf } from "./author-name";
 import { MARK_RE } from "./bib";
+import { citesOf } from "./notes";
 import { citeLabel, josa } from "./cite-label";
 import type { Footnote, Source } from "./types";
 
@@ -40,14 +41,14 @@ type Known = ReturnType<typeof describe>;
 /** 본문 전체의 저자 표기를 고친다. blocks = 빈 줄로 나눈 문단들 */
 export function fixCitations(blocks: string[], footnotes: Footnote[], sources: CiteSource[]): { blocks: string[]; changes: CiteChange[]; unknown: string[] } {
   const byId = new Map(sources.map((s) => [s.id, s]));
-  const noteSource = new Map(footnotes.map((f) => [f.id, f.sourceId]));
+  const noteSource = new Map(footnotes.map((f) => [f.id, citesOf(f).map((c) => c.sourceId)]));
   const cache = new Map<string, Known>();
   const known = (id: string) => {
     if (!cache.has(id)) cache.set(id, describe(byId.get(id)!));
     return cache.get(id)!;
   };
   const sourcesOf = (text: string) =>
-    [...new Set([...text.matchAll(MARK_RE)].map((m) => noteSource.get(m[1])).filter((id): id is string => !!id && byId.has(id)))].map(known);
+    [...new Set([...text.matchAll(MARK_RE)].flatMap((m) => noteSource.get(m[1]) ?? []).filter((id) => byId.has(id)))].map(known);
   const all = sourcesOf(blocks.join("\n"));
   const names = new Set(sources.map((s) => citeLabel(s).label));
   const changes: CiteChange[] = [];

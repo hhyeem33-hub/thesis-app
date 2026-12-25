@@ -172,7 +172,7 @@ export function DocExport({
       </div>
 
       <p className="text-[11px] text-muted-foreground">
-        양식: 학교 논문양식(논문양식.hwpx) 하나 — 제목 → 이름＊＊ → 작은 ＜목  차＞ 표(장만) → 본문 · 출처 각주는 “저자(연도:쪽) 참고.” · 표지·초록은 넣지 않아요(원고에는 그대로)
+        양식: 학교 논문양식(논문양식.hwpx) 하나 — 제목 → 이름＊＊ → 작은 ＜목  차＞ 표(장만) → 본문 · 출처 각주는 처음은 전체 서지, 다음부터 저자(연도:쪽) · 표지·초록은 넣지 않아요(원고에는 그대로)
       </p>
       <label className="inline-flex items-center gap-1.5 text-sm">
         <input type="checkbox" className="switch" checked={toc} onChange={(e) => setToc(e.target.checked)} />

@@ -693,6 +693,7 @@ export function WriteEditor({
                       {src ? (
                         <Link href={`/sources/${src.id}`} className="truncate text-xs text-muted-foreground underline">
                           출처: {src.title}
+                          {(f.cites?.length ?? 0) > 1 && ` 외 ${f.cites!.length - 1}개`}
                         </Link>
                       ) : (
                         <span className="text-xs text-muted-foreground">직접 쓴 각주</span>
@@ -715,7 +716,7 @@ export function WriteEditor({
                       value={f.text}
                       rows={2}
                       onChange={(e) => setFootnote(f.id, { text: e.target.value })}
-                      placeholder="각주 내용 (예: 홍길동(2024:15) 참고.)"
+                      placeholder="각주 내용 (예: 홍길동(2024:15).)"
                       className="min-h-14 text-sm"
                     />
                   </div>
@@ -883,7 +884,7 @@ export function WriteEditor({
         sources={sources}
         onClose={() => setPicker(null)}
         onPick={(s) => {
-          if (picker?.footnoteId) setFootnote(picker.footnoteId, { sourceId: s.id, text: footnoteCitation(s) });
+          if (picker?.footnoteId) setFootnote(picker.footnoteId, { sourceId: s.id, text: footnoteCitation(s), cites: undefined, made: undefined });
           else addFootnote(s);
           setPicker(null);
         }}
