@@ -88,7 +88,7 @@ export function collectionFacts(projectId: string, all: Source[], reviews: Revie
     `- 연구자 결정 결과: 채택 ${adopted.length}개, 보류 ${status("held")}개, 제외 ${status("excluded")}개, 아직 정하지 않음 ${undecided}개`,
     ...describe("채택 자료", adopted),
     outside > 0 ? `- 이 목록 밖(공통 자료함 등)에서 채택해 함께 근거로 쓰는 자료: ${outside}개` : "",
-    adopted.length ? `- 채택 자료를 Ⅳ장 비교 항목과 연결한 수(토픽·키워드 기준, 한 자료가 여러 항목에 들어갈 수 있음): ${ch4}` : "",
+    adopted.length ? `- 채택 자료를 4장 비교 항목과 연결한 수(토픽·키워드 기준, 한 자료가 여러 항목에 들어갈 수 있음): ${ch4}` : "",
     "[소비자 후기]",
     reviews.length
       ? `- 수집한 후기 ${reviews.length}건 (${byCountry(reviews)}; 플랫폼 ${count(reviews, (r) => r.platform || "미기재").map(([k, v]) => `${k} ${v}건`).join(", ")}). 이 가운데 연구자가 분류를 확정해 집계하는 후기 ${confirmed.length}건${confirmed.length ? ` (${byCountry(confirmed)})` : ""}`

@@ -1,9 +1,16 @@
 // 참고문헌·각주·원고 변환 (화면과 서버가 같이 쓰는 순수 함수)
 import type { Manuscript } from "./ai";
+import { cleanAuthors, mediaOf, nameOf, yearOf } from "./author-name";
 import { parseTable } from "./table";
 import type { Bib, Footnote, Source, ThesisDoc } from "./types";
 
 export const NEED = "[보완 필요]";
+/** 출력물에는 [보완 필요] 표시를 남기지 않는다 (원고·보완 목록에는 그대로 있음) */
+export const dropNeed = (t: string) =>
+  t
+    .replace(/[ \t]*\[보완 필요[^\]]*\]/g, "")
+    .replace(/『』|「」|\(\)/g, "")
+    .replace(/[ \t]+([.,])/g, "$1");
 const or = (v: string | undefined | null) => (v && v.trim()) || NEED;
 
 export function emptyBib(kind: Bib["kind"] = "web"): Bib {
@@ -26,7 +33,10 @@ export function emptyBib(kind: Bib["kind"] = "web"): Bib {
 /** 참고문헌 묶음: 한국어 → 중국어 → 영어(그 밖) */
 export type RefLang = "ko" | "zh" | "en";
 export function refLang(s: Pick<Source, "title"> & { bib?: Bib | null }): RefLang {
-  const text = `${s.bib?.authors ?? ""} ${s.title}`;
+  // "刘威 외"의 ‘외’, 주소·직함 때문에 묶음이 바뀌지 않게 이름만 봄. 저자가 있으면 저자의 글자가 먼저
+  const author = cleanAuthors(s.bib?.authors).replace(/\s*외(?=,|$)/g, "");
+  if (/[一-鿿]/.test(author) && !/[가-힣]/.test(author)) return "zh";
+  const text = `${author} ${s.title}`;
   if (/[가-힣]/.test(text)) return "ko";
   if (/[一-鿿]/.test(text)) return "zh";
   return "en";
@@ -75,6 +85,40 @@ export function formatReference(s: Pick<Source, "title" | "origin" | "type"> & {
   return `${head}, 「${s.title}」, ${url || NEED}`;
 }
 
+/**
+ * 출력물에 넣는 참고문헌 한 줄: formatReference 와 같은 양식, 모르는 칸은 [보완 필요] 대신 뺀다.
+ * 저자 칸의 직함·주소는 이름·매체명으로, 연도를 모르면 (연도 미상). 빠진 칸은 missingBib 이 알려 준다.
+ */
+export function printReference(s: Pick<Source, "title" | "origin" | "type"> & { bib?: Bib | null }): string {
+  const b = s.bib ?? emptyBib(s.type === "pdf" ? "article" : "web");
+  const lang = refLang(s);
+  const academic = ["학위논문", "학술지논문"].includes(b.materialType ?? "");
+  const media = mediaOf(s);
+  const who = cleanAuthors(b.authors).replace(/,\s*(?=[가-힣一-鿿])/g, "·") || nameOf(s, academic).replace(/ 「.*$/, "");
+  const head = who ? `${who}(${yearOf(s) || "연도 미상"})` : "";
+  const url = /^https?:\/\//.test(s.origin) ? s.origin : "";
+  const join = (...parts: string[]) => parts.map((p) => p.trim()).filter(Boolean).join(", ");
+  const has = (v: string | undefined) => v?.trim() ?? "";
+  const place = [has(b.place), has(b.publisher)].filter(Boolean).join(": ");
+  if (lang === "en") {
+    const volume = b.volume || b.issue ? ` ${b.volume}${b.issue ? `(${b.issue})` : ""}` : "";
+    const tail = b.kind === "book" ? place : b.kind === "article" ? join(`${has(b.journal)}${volume}`, has(b.pages)) : url;
+    return `${join(head, s.title)}.${tail ? ` ${tail}${b.kind === "web" ? "" : "."}` : ""}`;
+  }
+  // 제목 끝에 "(서울대 석사논문)" 이 붙어 있으면 학위 구분으로 옮겨 적음
+  const degree = b.materialType === "학위논문" ? s.title.match(/\s*\(([가-힣]+대)(?:학교)?\s*(석사|박사)(?:학위)?\s*논문\)\s*$/) : null;
+  if (degree && !has(b.publisher) && !has(b.journal)) return join(head, `「${s.title.slice(0, degree.index)}」`, `${degree[1]}학교 대학원 ${degree[2]}학위논문`);
+  if (b.materialType === "학위논문") return join(head, `「${s.title}」`, [has(b.publisher), has(b.journal) || "학위논문"].filter(Boolean).join(" "));
+  if (b.kind === "book") return join(head, `『${s.title}』`, place);
+  if (b.kind === "article") {
+    const volume = b.volume || b.issue ? volIssueKo(b, lang === "zh") : "";
+    const journal = has(b.journal) ? `『${has(b.journal)}』${dropNeed(volume).trim()}` : "";
+    // 보고서처럼 학술지가 없는 글은 발행 기관
+    return join(head, `「${s.title}」`, journal || (has(b.publisher) !== who ? has(b.publisher) : ""), has(b.pages));
+  }
+  return join(head, `「${s.title}」`, media && media !== who ? media : "", url);
+}
+
 /** 각주에 넣을 출처 (본문 인용용 짧은 형식): 저자(연도), 「제목」. */
 export function footnoteCitation(s: Pick<Source, "title" | "origin" | "type"> & { bib?: Bib | null }): string {
   return `${formatReference(s)} 참고.`;
@@ -113,7 +157,7 @@ export function buildReferences(
   const collator = { ko: "ko", zh: "zh", en: "en" } as const;
   return sources
     .filter((s) => ids.has(s.id))
-    .map((s) => ({ id: s.id, lang: refLang(s), key: `${s.bib?.authors || "힣"} ${s.title}`, text: formatReference(s) }))
+    .map((s) => ({ id: s.id, lang: refLang(s), key: `${cleanAuthors(s.bib?.authors) || mediaOf(s) || "힣"} ${s.title}`, text: printReference(s), draft: formatReference(s) }))
     .sort((a, b) => order[a.lang] - order[b.lang] || a.key.localeCompare(b.key, collator[a.lang]));
 }
 
@@ -127,13 +171,12 @@ type Chapter = { title: string; blocks: MsBlock[]; sections: Section[] };
 /** 글쓰기 원고 → make_hwpx.py 원고 JSON. 각주는 [^각주 내용] 으로 그 자리에 넣는다 */
 export function docToManuscript(doc: ThesisDoc, references: string[]) {
   const fn = new Map(doc.footnotes.map((f) => [f.id, f.text]));
-  // 각주 안의 대괄호 [보완 필요] 는 한 겹까지 허용되므로 그대로 둔다
   const inline = (t: string) =>
     t.replace(MARK_RE, (_, id: string) => {
       // make_hwpx.py 는 각주 안 대괄호를 한 겹까지 읽는다 → 짝이 맞고 겹치지 않으면 그대로, 아니면 전각 괄호로
-      const raw = fn.get(id) || NEED;
+      const raw = dropNeed(fn.get(id) ?? "").trim() || "출처 확인 중";
       const simple = /^(?:[^\[\]]|\[[^\[\]]*\])*$/.test(raw);
-      const text = simple ? raw : raw.replace(/[\[\]]/g, (c) => (c === "[" ? "［" : "］")).replace(/［보완 필요］/g, NEED);
+      const text = simple ? raw : raw.replace(/[\[\]]/g, (c) => (c === "[" ? "［" : "］"));
       return `[^${text}]`;
     });
   const chapters: Chapter[] = [];
@@ -141,8 +184,9 @@ export function docToManuscript(doc: ThesisDoc, references: string[]) {
   let ch: Chapter | null = null;
   let sec: Section | null = null;
   let sub: { title: string; blocks: MsBlock[] } | null = null;
+  // 출력물에는 [보완 필요] 표시를 남기지 않음
   for (const raw of doc.body.split(/\n\s*\n|\n(?=#{1,3}\s)/)) {
-    const para = raw.trim();
+    const para = dropNeed(raw).trim();
     if (!para) continue;
     const h = para.match(/^(#{1,3})\s+(.+)$/);
     if (h && !para.includes("\n")) {
@@ -180,7 +224,7 @@ export function docToManuscript(doc: ThesisDoc, references: string[]) {
     else chapters.push({ title: "서론", blocks: lead, sections: [] });
   }
   return {
-    title: doc.title.trim() || NEED,
+    title: doc.title.trim() || "(제목 없음)",
     author: doc.author.trim() || "○○○",
     author_note: doc.affiliation.trim() || "한국외국어대학교 대학원 ○○학과 석사과정",
     chapters,

@@ -48,12 +48,13 @@ async function cleanDoc(d: Omit<ThesisDoc, "updatedAt">): Promise<ThesisDoc | st
   if (marks) out.marks = marks;
   const gaps = Object.entries(d.gaps ?? {})
     .slice(0, 200)
-    .map(([k, v]) => [k.slice(0, 200), (Array.isArray(v) ? v : []).slice(0, 60).map((t) => String(t).slice(0, 400))] as const)
+    .map(([k, v]) => [k.slice(0, 200), (Array.isArray(v) ? v : []).slice(0, 200).map((t) => String(t).slice(0, 400))] as const)
     .filter(([, v]) => v.length);
   if (gaps.length) out.gaps = Object.fromEntries(gaps);
   if (stored?.outlinePlan) out.outlinePlan = stored.outlinePlan;
   if (stored?.review) out.review = stored.review;
   if (stored?.feedback) out.feedback = stored.feedback;
+  if (stored?.finalTidy) out.finalTidy = stored.finalTidy;
   return out;
 }
 
@@ -227,7 +228,7 @@ export async function draftAbstractAction(input: {
     const { perspective } = await getProjectResearch(input.projectId);
     const r = await writeAbstract({ title: String(input.title ?? "").slice(0, 200), kind: String(input.kind ?? "").slice(0, 20), body, perspective });
     if (!r.enough || !r.abstract.trim()) return { ok: false, error: "본문만으로는 초록을 쓰기 어렵대요. 본문을 더 쓴 뒤 다시 받아 주세요." };
-    return { ok: true, abstract: r.abstract.trim(), keywords: r.keywords.map((k) => k.trim()).filter(Boolean).slice(0, 8).join(", ") };
+    return { ok: true, abstract: r.abstract.trim(), keywords: r.keywords.map((k) => k.trim()).filter(Boolean).slice(0, 5).join(", ") };
   } catch (e) {
     return { ok: false, error: aiErrorMessage(e) };
   }

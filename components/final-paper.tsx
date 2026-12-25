@@ -182,9 +182,9 @@ export function FinalPaper({
             style={{ fontFamily: MYEONGJO_CSS, lineHeight: 1.8 }}
           >
             {/* 제목 14pt 가운데 · 이름 11.5pt 오른쪽 + ＊＊ · ＜목  차＞ */}
-            <h1 className="text-center text-[14pt] leading-snug font-bold break-keep">{doc.title.trim() ? marked(doc.title) : marked("[보완 필요] 논문 제목")}</h1>
+            <h1 className="text-center text-[14pt] leading-snug font-bold break-keep">{doc.title.trim() ? marked(doc.title) : "(제목 없음)"}</h1>
             <p className="mt-4 text-right text-[11.5pt]">
-              {doc.author.trim() || marked("[보완 필요] 저자")}
+              {doc.author.trim() || "(이름 없음)"}
               {doc.affiliation.trim() && <sup className="text-[0.7em]">{star}</sup>}
             </p>
             {tocBlock}
@@ -265,7 +265,7 @@ export function FinalPaper({
                       {ids.map((n) => (
                         <p key={n} className="pl-[1.2em] -indent-[1.2em]">
                           <sup className="mr-0.5">{n}</sup>
-                          {marked(o.notes[n - 1] ?? "[보완 필요]")}
+                          {marked(o.notes[n - 1] ?? "")}
                         </p>
                       ))}
                     </aside>
@@ -288,7 +288,7 @@ export function FinalPaper({
                       <p key={r.id} className="pl-[2em] -indent-[2em]">
                         {marked(r.text)}
                         {miss.length > 0 && (
-                          <span className="ml-1.5 inline-block rounded-sm border border-red-600 px-1 indent-0 font-sans text-[7.5pt] font-semibold text-red-600">
+                          <span className="ml-1.5 inline-block rounded-sm border border-red-600 print:hidden px-1 indent-0 font-sans text-[7.5pt] font-semibold text-red-600">
                             서지 정보 보완 필요 · {miss.join("·")}
                           </span>
                         )}

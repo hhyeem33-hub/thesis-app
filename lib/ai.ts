@@ -1,3 +1,4 @@
+import { digest } from "./final-tidy";
 import { promises as fs } from "fs";
 import path from "path";
 import Anthropic from "@anthropic-ai/sdk";
@@ -370,6 +371,7 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 - sentences 의 text 하나는 주어와 서술어가 있고 마침표로 끝나는 완전한 문장 하나다. 한 문장을 여러 칸에 나누지 않는다.
 - 학위논문 문어체: "~이다", "~한다", "~하였다". 존댓말·구어체·"저는" 금지. 1인칭은 "본 연구", "연구자".
 - 제목에는 번호를 붙이지 않는다 (양식이 1.1. / 1.1.1 번호를 붙인다).
+- 장·절을 가리킬 때는 "4장", "3.2절"처럼 아라비아 숫자로 쓴다 ("Ⅳ장" 금지).
 - 다른 절에서 다룰 내용은 쓰지 않는다.
 - [나의 관점]이 주어지면 논지·해석·강조점을 그 관점에 맞춘다.`;
 
@@ -404,7 +406,7 @@ ${s.excerpt || "(본문 없음)"}`
  * 이 모델은 ‘생각’도 max_tokens 에 들어가서, 긴 글을 한 번에 쓰면 본문이 끊긴다
  * → 짧게 나눠 쓰고 effort 는 낮게. 그래도 길이에 걸려 다시 할 때는 생각을 끈다(noThinking).
  */
-async function streamDraft<S extends z.ZodType>(schema: S, content: string, opts: { signal?: AbortSignal; noThinking?: boolean }) {
+async function streamDraft<S extends z.ZodType>(schema: S, content: string, opts: { signal?: AbortSignal; noThinking?: boolean; system?: string }) {
   const client = await getClient();
   const response = await client.messages
     .stream(
@@ -413,7 +415,7 @@ async function streamDraft<S extends z.ZodType>(schema: S, content: string, opts
         max_tokens: PART_TOKENS,
         ...(opts.noThinking ? { thinking: { type: "disabled" as const } } : {}),
         output_config: { effort: "low", format: zodOutputFormat(schema) },
-        system: CHAPTER_SYSTEM,
+        system: opts.system ?? CHAPTER_SYSTEM,
         messages: [{ role: "user", content }],
       },
       { signal: opts.signal }
@@ -624,30 +626,34 @@ const AbstractSchema = z.object({
   keywords: z.array(z.string()).describe("주제어 4~6개 (본문에 실제로 나오는 말)"),
 });
 
+/** 초록을 쓸 때 읽는 본문 길이. 더 길면 절마다 앞뒤를 남겨 끝 장까지 보게 함 */
+const ABSTRACT_BODY = 60_000;
 const ABSTRACT_SYSTEM = `너는 한국외국어대학교 대학원생 논문의 국문 초록과 주제어 초안을 쓰는 연구 보조자다.
 주어진 논문 본문만 근거로 쓴다. 본문에 없는 내용은 쓰지 않는다.
 - [나의 관점]이 주어지면 초록의 논지·의의 서술을 그 관점에 맞춘다. 단, 내용은 본문에 있는 것만 쓴다.
 
 - 연구 목적 → 연구 대상·방법 → 주요 내용(결과) → 의의 순서로, 학위논문 문어체("~이다", "~하였다")로 쓴다.
-- 본문에 없는 수치·통계·결과·고유명사는 절대 지어내지 않는다. 결과가 아직 본문에 없으면 "[확인 필요]" 자리로 둔다.
-- 초록 길이: 학위논문·연구보고서는 800~1,200자, 학술지 논문은 500~800자.
-- 주제어는 본문에 실제로 나오는 핵심어 4~6개.
+- 본문에 없는 수치·통계·결과·고유명사는 절대 지어내지 않는다. 결과가 아직 본문에 없으면 그 결과는 말하지 않는다. "[확인 필요]"·"[보완 필요]" 같은 표시를 쓰지 않는다.
+- 초록 길이: 학위논문·연구보고서는 한 쪽(공백 포함 900~1,200자, 문단 3~4개), 학술지 논문은 500~800자.
+- 자료의 개수나 관련도 등급 같은 자료 관리 숫자는 쓰지 않는다. 소비자 후기 분석 결과는 본문의 숫자 그대로 핵심만 쓴다.
+- 주제어는 본문에 실제로 나오는 핵심어 정확히 5개.
 - 본문이 거의 비어 있으면 enough=false 로 답한다.`;
 
-export async function writeAbstract(input: { title: string; kind: string; body: string; perspective?: string }) {
+export async function writeAbstract(input: { title: string; kind: string; body: string; perspective?: string; signal?: AbortSignal; noThinking?: boolean }) {
   const client = await getClient();
   const response = await client.messages.parse({
     model: AI_MODEL,
-    max_tokens: 4000,
+    max_tokens: PART_TOKENS,
+    ...(input.noThinking ? { thinking: { type: "disabled" as const } } : {}),
     output_config: { effort: "low", format: zodOutputFormat(AbstractSchema) },
     system: ABSTRACT_SYSTEM,
     messages: [
       {
         role: "user",
-        content: `[글 종류] ${input.kind}\n[논문 제목] ${input.title || "(없음)"}\n\n${perspectiveBlock(input.perspective)}\n\n[논문 본문]\n${input.body.slice(0, 60_000)}`,
+        content: `[글 종류] ${input.kind}\n[논문 제목] ${input.title || "(없음)"}\n\n${perspectiveBlock(input.perspective)}\n\n[논문 본문${input.body.length > ABSTRACT_BODY ? " — 길어서 절마다 앞뒤만 남김" : ""}]\n${digest(input.body, ABSTRACT_BODY)}`,
       },
     ],
-  });
+  }, { signal: input.signal });
   if (response.stop_reason === "refusal") throw new Error("AI가 초록을 쓰지 않겠다고 했어요.");
   if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
   return response.parsed_output;
@@ -683,6 +689,98 @@ export async function extractBib(input: { title: string; text: string }) {
   });
   if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
   return response.parsed_output;
+}
+
+// ── ⑤ 최종 정리: 문단 고치기 · 3장 소절 · 후기 문장 번역 ─────────────────────────────────
+const TIDY_SYSTEM = `너는 한국외국어대학교 대학원생의 학위논문 원고를 제출 전에 다듬는 교정자다.
+내용을 새로 만들지 않고, 지시한 곳만 고친다.
+
+- 주어진 문단·앞 문단·자료·후기 분석 결과에 없는 사실, 수치, 연도, 연구 결과를 절대 지어내지 않는다.
+- 자료를 부를 때는 "본문 표기"를 한 글자도 바꾸지 않고 그대로 쓴다. 예: 강병규(2006)는 …. S1 같은 번호는 본문에 쓰지 않는다.
+- 문장은 주어와 서술어가 있고 마침표로 끝나는 완전한 문장이다. 학위논문 문어체("~이다", "~한다", "~하였다").
+- 중국어 낱말을 그대로 쓰지 않는다 (중국 저자 이름은 원어 그대로).
+- "[보완 필요]", "자료가 부족하다", "자료를 더 모아야 한다" 같은 작업 메모를 쓰지 않는다.`;
+
+const ParagraphSchema = z.object({
+  missing: z.boolean().describe("이 문단의 첫 문장이 가리키는 대상(누구의 연구인지, 어떤 결과인지)이 앞 문단에도 이 문단에도 드러나지 않으면 true. 앞 문단을 바로 이어받아 분명하면 false"),
+  first: z.string().describe("missing 이 true 일 때 문단 맨 앞에 놓을 문장 하나. 누가 무엇을 연구·보고하였는지 밝힘. false 면 빈 문자열"),
+  source: z.string().describe("first 의 근거 자료 번호 (S1). 자료 없이 앞 내용으로 밝혔으면 빈 문자열"),
+  sentences: z
+    .array(
+      z.object({
+        n: z.number().int().describe("고칠 문장 번호"),
+        action: z.enum(["soften", "delete"]).describe("soften = 완화하거나 고쳐 씀, delete = 없어도 문단이 이어지는 필요 없는 문장"),
+        text: z.string().describe("soften 이면 고친 문장 하나. delete 면 빈 문자열"),
+      })
+    )
+    .describe("고칠 문장으로 지정된 번호마다 하나씩"),
+});
+
+export async function tidyParagraph(
+  input: { section: string; prev: string; sentences: string[]; flagged: number[]; subject: boolean; sources: ChapterSourceInput[]; reviews: string },
+  opts: { signal?: AbortSignal; noThinking?: boolean }
+) {
+  return streamDraft(
+    ParagraphSchema,
+    `[자리] ${input.section}
+
+[앞 문단]
+${input.prev || "(없음 — 이 소제목의 첫 문단)"}
+
+[이 문단]
+${input.sentences.map((s, i) => `${i + 1}. ${s}`).join("\n")}
+
+[이 문단이 근거로 쓴 자료]
+${input.sources.map((s) => `[${s.key}] 본문 표기: ${s.label}\n제목: ${s.title}\n요약: ${s.summary}\n내용: ${s.excerpt}`).join("\n\n") || "(없음)"}
+${input.reviews ? `\n[소비자 후기 분석 결과 — 이미 이 논문 4장에 들어 있음]\n${input.reviews}\n` : ""}
+[할 일]
+1) ${input.subject ? "첫 문장이 “이 결과는”, “이들은”, “같은 연구는”처럼 앞을 가리키는 말로 시작한다. 가리키는 대상이 드러나지 않으면 missing=true 로 하고, 근거 자료를 바탕으로 주어를 밝힌 첫 문장(first)을 하나 쓴다. 이 문단에 이미 있는 말을 되풀이하지 않는다. 대상이 분명하면 missing=false." : "missing=false, first·source 는 빈 문자열로 둔다."}
+2) ${
+      input.flagged.length
+        ? `고칠 문장: ${input.flagged.map((i) => i + 1).join(", ")}번. 근거가 확인되지 않은 문장이다.
+- 문단에 필요한 문장이면 soften: 뜻은 두고 단정을 “~로 보인다”, “~일 가능성이 있다”처럼 완화한다. 근거 없는 숫자는 뺀다.
+- 자료가 모자라다거나 비어 있다는 말, 필요 없는 문장은 delete.${input.reviews ? "\n- 후기·사용 후 평가 자료가 없다고 한 문장은 위 후기 분석 결과에 맞게 고쳐 쓴다 (숫자는 그대로 옮길 때만). “4장의 소비자 후기 분석”이라고 부른다." : ""}
+- 앞뒤 문장과 자연스럽게 이어지게 쓴다. 지정하지 않은 문장은 고치지 않는다.`
+        : "고칠 문장 없음: sentences 는 빈 배열."
+    }`,
+    { ...opts, system: TIDY_SYSTEM }
+  );
+}
+
+export async function writeMethod(
+  input: { section: string; heading: string; plan: string; others: string[]; facts: string[]; research: ResearchBasis; target: number },
+  opts: { signal?: AbortSignal; noThinking?: boolean }
+) {
+  return streamDraft(
+    PartSchema,
+    `[연구 설계 — 근거 D]
+${basisText(input.research)}
+
+[분석 기록 — 근거 F. 숫자와 사실은 여기 있는 것만]
+${input.facts.map((f) => `- ${f}`).join("\n")}
+
+[할 일]
+연구 방법 장의 ‘${input.section}’ 가운데 ‘${input.heading}’ 부분만 쓴다. 다룰 내용: ${input.plan}
+- 분량: 공백 포함 약 ${n(input.target)}자. 문단 2~3개.
+- 분석 기록의 사실을 빠뜨리지 않고 쓰고, 왜 그렇게 하였는지를 연구 목적·연구 문제와 연결해 풀어 쓴다. 이미 한 일이므로 “~하였다”로 쓴다.
+- 문헌 자료의 개수, 자료의 관련도 등급, 채택한 자료의 수·비율은 쓰지 않는다 (3.1절의 표에서 이미 제시함).
+- 기록에 없는 것(검색어, 코딩한 사람 수, 신뢰도 값 등)은 언급하지 않는다. 없다는 말도 쓰지 않는다.
+- 다른 소절이 맡은 내용은 쓰지 않는다: ${input.others.join(" / ")}
+- 제목은 쓰지 않는다. sources 에는 D 또는 F 를 적는다. notes 는 빈 배열.`,
+    opts
+  );
+}
+
+const QuoteSchema = z.object({ translations: z.array(z.string()).describe("문장마다의 한국어 번역. 받은 순서와 개수 그대로") });
+export async function translateQuotes(items: { quote: string; translation: string }[], opts: { signal?: AbortSignal; noThinking?: boolean }) {
+  return streamDraft(
+    QuoteSchema,
+    `중국 소비자 후기의 문장을 논문에 인용할 한국어로 옮긴다. 뜻을 더하거나 빼지 않고 문장 그대로 옮기며, 중국어 낱말을 남기지 않는다 (褪黑素 → 멜라토닌).
+후기 말투(구어체 “~했어요”)로, 문장마다 하나씩, 받은 순서와 개수 그대로 돌려준다.
+
+${items.map((x, i) => `${i + 1}. ${x.quote}\n   (후기 전체 번역 참고: ${x.translation.slice(0, 700)})`).join("\n")}`,
+    { ...opts, system: "너는 한·중 번역가다. 원문에 있는 뜻만 옮긴다." }
+  );
 }
 
 // ── 소비자 후기 분류 (논문 Ⅳ장 예비 분석): 후기 원문만 근거 ──────────────────────

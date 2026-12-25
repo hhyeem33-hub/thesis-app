@@ -1,59 +1,23 @@
-import { citeAuthor } from "./citation";
+import { nameOf, shortTitle, yearOf } from "./author-name";
 import { materialTypeOf } from "./material-type";
 import type { Source } from "./types";
 
 // 본문에서 자료를 부르는 이름: 강병규(2006) · 저자 없는 기사는 매체명(2024). (순수 함수)
 // 외대 양식의 쪽수(2006:120)는 원문의 쪽을 확인한 사람이 붙인다 — 앱은 쪽을 모르므로 지어내지 않는다.
 
-/** 저자·매체 칸이 빈 웹 자료의 매체명 */
-const MEDIA: [RegExp, string][] = [
-  [/blog\.naver\.com$/, "네이버 블로그"],
-  [/tistory\.com$/, "티스토리 블로그"],
-  [/(youtube\.com|youtu\.be)$/, "유튜브"],
-  [/kati\.net$/, "농식품수출정보"],
-  [/dream\.kotra\.or\.kr$/, "KOTRA 해외시장뉴스"],
-  [/kita\.net$/, "한국무역협회"],
-  [/(^|\.)korea\.kr$/, "대한민국 정책브리핑"],
-  [/datalab\.visitkorea\.or\.kr$/, "한국관광 데이터랩"],
-  [/designdb\.com$/, "디자인DB"],
-  [/news\.kbs\.co\.kr$/, "KBS 뉴스"],
-  [/thinkfood\.co\.kr$/, "식품음료신문"],
-  [/fnnews\.com$/, "파이낸셜뉴스"],
-  [/mkhealth\.co\.kr$/, "매경헬스"],
-  [/k-health\.com$/, "헬스경향"],
-  [/etoday\.co\.kr$/, "이투데이"],
-  [/fashionbiz\.co\.kr$/, "패션비즈"],
-  [/(^|\.)mk\.co\.kr$/, "매일경제"],
-  [/kormedi\.com$/, "코메디닷컴"],
-  [/sphericalinsights\.com$/, "Spherical Insights"],
-];
-
 type Labeled = Pick<Source, "title" | "origin" | "type" | "bib">;
 
 export const isAcademic = (s: Labeled) => ["학위논문", "학술지논문"].includes(materialTypeOf(s) ?? "");
 
-function mediaOf(s: Labeled) {
-  const named = s.bib?.journal?.trim() || s.bib?.publisher?.trim();
-  if (named) return named;
-  try {
-    const host = new URL(s.origin).hostname.replace(/^www\./, "");
-    return MEDIA.find(([re]) => re.test(host))?.[1] ?? host;
-  } catch {
-    return "";
-  }
-}
-
 /** 저자(또는 매체명)와 연도, 빠진 서지 */
 export function citeLabel(s: Labeled): { name: string; year: string; label: string; missing: string[] } {
   const missing: string[] = [];
-  const authors = s.bib?.authors?.replace(/\s*기자\b/g, "").trim();
-  let name = authors ? citeAuthor(authors) : isAcademic(s) ? "" : mediaOf(s);
-  if (!authors && isAcademic(s)) missing.push("저자");
+  let name = nameOf(s, isAcademic(s));
   if (!name) {
-    name = `「${s.title.length > 30 ? `${s.title.slice(0, 30)}…` : s.title}」`;
-    if (!missing.length) missing.push("저자 또는 매체명");
+    missing.push(isAcademic(s) ? "저자" : "저자 또는 매체명");
+    name = `「${shortTitle(s.title, 30)}」`;
   }
-  const year = s.bib?.year?.match(/\d{4}/)?.[0] ?? "";
+  const year = yearOf(s);
   if (!year) missing.push("연도");
   return { name, year, label: `${name}(${year || "연도 미상"})`, missing };
 }

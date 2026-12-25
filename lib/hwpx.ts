@@ -85,7 +85,7 @@ function hwpxManuscript(doc: ThesisDoc, sources: Awaited<ReturnType<typeof getSo
   if (!manuscript.chapters.length || !manuscript.chapters.some((c) => c.blocks.length || c.sections.length))
     throw new Error("본문이 비어 있어요. 장 제목(# 서론)과 내용을 적고 저장해 주세요.");
   if (!manuscript.references.length)
-    manuscript.references = ["[보완 필요] 참고문헌이 없어요. ‘자료로 각주’로 출처를 달면 자동으로 들어가요."];
+    manuscript.references = ["(‘자료로 각주’로 출처를 달면 참고문헌이 자동으로 들어가요)"];
   return manuscript;
 }
 

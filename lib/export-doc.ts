@@ -1,4 +1,4 @@
-import { footnoteNumbers, MARK_RE, NEED } from "./bib";
+import { dropNeed, footnoteNumbers, MARK_RE } from "./bib";
 import { shortNotes } from "./citation";
 import { parseTable } from "./table";
 import type { Bib, Footnote, Source, ThesisDoc } from "./types";
@@ -74,7 +74,7 @@ export function outline(
   const numbers = footnoteNumbers(doc.body);
   const fnText = new Map(doc.footnotes.map((f) => [f.id, f.text]));
   const notes: string[] = [];
-  for (const [id, n] of numbers) notes[n - 1] = fnText.get(id) || NEED;
+  for (const [id, n] of numbers) notes[n - 1] = dropNeed(fnText.get(id) ?? "").trim() || "출처 확인 중";
   const count = [0, 0, 0];
   const blocks: Block[] = [];
   const toParts = (text: string): Parts => {
@@ -92,7 +92,8 @@ export function outline(
   };
   let tableNo = 0;
   for (const raw of doc.body.split(/\n\s*\n|\n(?=#{1,3}\s)/)) {
-    const b = raw.trim();
+    // 출력물에는 [보완 필요] 표시를 남기지 않는다 (원고와 보완 목록에는 그대로)
+    const b = dropNeed(raw).trim();
     if (!b) continue;
     const h = b.match(/^(#{1,3})\s+(.+)$/);
     if (h && !b.includes("\n")) {
@@ -111,7 +112,7 @@ export function outline(
     blocks.push({ kind: "para", parts: toParts(b) });
   }
   return {
-    title: doc.title.trim() || NEED,
+    title: dropNeed(doc.title).trim() || "(제목 없음)",
     author: doc.author.trim(),
     affiliation: doc.affiliation.trim(),
     // 초록·주제어는 원고에만 남기고 출력에는 넣지 않는다 (학교 양식에 없음)
@@ -137,15 +138,18 @@ export function foreignAbstracts(o: Pick<Outline, "abstractEn" | "keywordsEn" | 
   ].filter((a) => a.text || a.kw);
 }
 
-/** 내려받기 전에 확인할 곳: [보완 필요] 자리, 출처(라이브러리 자료)가 없는 각주 */
+/** 소비자 후기 원문을 밝힌 설명 각주 (자료 없이도 출처가 있음) */
+export const REVIEW_NOTE = "소비자 후기 원문:";
+
+/** 내려받기 전에 확인할 곳: 원고의 [보완 필요] 자리(출력에서는 표시만 빠짐), 출처(라이브러리 자료)가 없는 각주 */
 export function checkPoints(doc: ExportDoc, references: string[]) {
   const used = footnoteNumbers(doc.body);
   const usedNotes: Footnote[] = doc.footnotes.filter((f) => used.has(f.id));
   // 본문에는 있는데 각주 내용이 없는 표시도 "출처 없음"으로 센다
   const missing = [...used.keys()].filter((id) => !doc.footnotes.some((f) => f.id === id)).length;
-  const texts = [doc.title, doc.body, ...usedNotes.map((f) => f.text), ...references];
+  const texts = [doc.title, doc.body, ...usedNotes.filter((f) => !f.sourceId).map((f) => f.text), ...references];
   const need = texts.reduce((n, t) => n + (t.match(/\[보완 필요[^\]]*\]/g)?.length ?? 0), 0) + (doc.title.trim() ? 0 : 1);
-  const noSource = usedNotes.filter((f) => !f.sourceId).length + missing;
+  const noSource = usedNotes.filter((f) => !f.sourceId && !f.text.startsWith(REVIEW_NOTE)).length + missing;
   return { need, noSource, total: need + noSource };
 }
 

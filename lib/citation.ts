@@ -1,25 +1,14 @@
 // 학술지 양식의 본문 인용: 자료(sourceId)가 달린 각주 → 본문 안 "(저자 연도:쪽)" 으로 바꾼다.
 // 출처 자료가 없는 각주(설명 각주)는 그대로 각주로 남는다. 참고문헌은 바꾸기 전 원고로 만든다(buildReferences).
-import { MARK_RE, NEED } from "./bib";
+import { dropNeed, MARK_RE, NEED } from "./bib";
+import { shortAuthor } from "./author-name";
+import { citeLabel } from "./cite-label";
 import type { Bib, Footnote, Source, ThesisDoc } from "./types";
 
-type CiteSource = Pick<Source, "id" | "title"> & { bib?: Bib | null };
+type CiteSource = Pick<Source, "id" | "title"> & Partial<Pick<Source, "origin" | "type">> & { bib?: Bib | null };
 
-/** 인용에 쓰는 저자 이름: 1명 그대로 · 2명 "가·나" · 3명 이상 "가 외"(영문 et al., 중문 等) */
-export function citeAuthor(authors: string | undefined) {
-  const list = (authors ?? "")
-    .split(/\s*(?:[;·、，]|,(?=\s*[가-힣一-鿿])|\band\b|&)\s*/)
-    .map((a) => a.trim())
-    .filter(Boolean);
-  if (!list.length) return NEED;
-  const en = !/[가-힣一-鿿]/.test(list[0]);
-  // 영문 "Smith, John" → Smith
-  const name = (a: string) => (en ? a.split(/,\s*/)[0] : a);
-  if (list.length === 1) return name(list[0]);
-  if (list.length === 2) return en ? `${name(list[0])} & ${name(list[1])}` : `${list[0]}·${list[1]}`;
-  if (en) return `${name(list[0])} et al.`;
-  return /[一-鿿]/.test(list[0]) && !/[가-힣]/.test(list[0]) ? `${list[0]} 等` : `${list[0]} 외`;
-}
+/** 인용에 쓰는 저자 이름 (없으면 [보완 필요]) */
+export const citeAuthor = (authors: string | undefined) => shortAuthor(authors) || NEED;
 
 /** 각주 글에 적힌 인용 쪽 (예: "120쪽", "p. 120", "pp. 12-15") — 없으면 빈 문자열 */
 export function citePage(text: string) {
@@ -72,10 +61,12 @@ export function shortNotes<T extends Pick<ThesisDoc, "footnotes">>(doc: T, sourc
     footnotes: doc.footnotes.map((f) => {
       if (!f.sourceId) return f;
       const s = byId.get(f.sourceId);
+      // 자료를 못 찾으면 저장된 각주 글을 그대로 (표시만 뺌)
+      if (!s) return { ...f, text: dropNeed(f.text) };
       const page = citePage(f.text);
-      const year = s?.bib?.year?.trim() || NEED;
       const verb = /인용/.test(f.text) ? "인용" : "참고";
-      return { ...f, text: `${citeAuthor(s?.bib?.authors)}(${year}${page ? `:${page}` : ""}) ${verb}.` };
+      const c = citeLabel({ title: s.title, origin: s.origin ?? "", type: s.type ?? "web", bib: s.bib ?? undefined });
+      return { ...f, text: `${c.name}(${c.year || "연도 미상"}${page ? `:${page}` : ""}) ${verb}.` };
     }),
   };
 }

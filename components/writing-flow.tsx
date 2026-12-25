@@ -432,7 +432,7 @@ export function FinalManuscript({
       <article className={sheet} aria-label="최종 원고 1쪽">
         <h1 className="text-center text-[20px] leading-snug font-bold">{needMark(o.title)}</h1>
         <p className="mt-3 text-right">
-          {o.author || "이름 [보완 필요]"}
+          {o.author || "(이름 없음)"}
           <sup>＊</sup>
         </p>
 
@@ -513,7 +513,7 @@ export function FinalManuscript({
         </div>
 
         <footer className="mt-10 border-t border-black/40 pt-2 text-[11px] leading-relaxed">
-          <p>＊ {o.affiliation || "소속 [보완 필요]"}</p>
+          <p>＊ {o.affiliation || "(소속 없음)"}</p>
           {o.notes.map((n, i) => (
             <p key={i}>
               <sup>{i + 1}</sup> {needMark(n)}

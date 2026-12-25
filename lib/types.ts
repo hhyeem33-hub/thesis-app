@@ -216,8 +216,29 @@ export type ThesisDoc = {
   review?: { at: string; issues: number };
   /** AI 집필 ⑦ 교수님 피드백 반영 목록 */
   feedback?: FeedbackItem[];
+  /** ⑤ 최종 정리를 마지막으로 한 결과 (서버만 바꿈) */
+  finalTidy?: TidyReport;
   /** 절마다의 보완 목록 (목차 항목 → AI 초안이 남긴 자료 상태·모자란 근거). 출력에는 나오지 않음 */
   gaps?: Record<string, string[]>;
+};
+
+export type TidyReport = {
+  at: string;
+  /** 정리하기 전 원고 (히스토리 버전 id) */
+  beforeVersion: string;
+  before: { need: number; chars: number; pages: number };
+  after: { need: number; chars: number; pages: number };
+  /** 고친 저자 표기 수 · 보충한 첫 문장 수 · 완화한 문장 수 · 뺀 문장 수 · 보완 목록으로 옮긴 수 */
+  authors: number;
+  subjects: number;
+  softened: number;
+  deleted: number;
+  moved: number;
+  /** 고친 저자 표기 (같은 것은 한 번) */
+  changes: { from: string; to: string; count: number }[];
+  /** 후기 분류를 묶은 규칙의 결과 */
+  groups: { dimension: string; group: string; labels: string[] }[];
+  notes: string[];
 };
 
 export type OutlineCritique = {
