@@ -60,7 +60,7 @@ export function citeLabel(s: Labeled): { name: string; year: string; label: stri
 
 const PAIRS: [string, string][] = [["은", "는"], ["이", "가"], ["을", "를"], ["과", "와"], ["으로", "로"]];
 /** 이름 뒤의 조사를 받침에 맞게 (한글 이름일 때만): 강병규(2006)은 → 강병규(2006)는 */
-function josa(name: string, particle: string) {
+export function josa(name: string, particle: string) {
   const code = name.replace(/[^가-힣]+$/, "").slice(-1).charCodeAt(0) - 0xac00;
   const pair = PAIRS.find((p) => p.includes(particle));
   if (!pair || !(code >= 0 && code < 11172)) return particle;
@@ -78,7 +78,14 @@ const INLINE = /(?:자료\s*)?(?<![A-Za-z0-9])S(\d+)(?![A-Za-z0-9])(?:\s*(은|�
  */
 export function nameSources(text: string, byKey: (key: string) => Labeled | undefined): { text: string; keys: string[] } {
   const keys = [...text.matchAll(/(?<![A-Za-z0-9])S\d+(?![A-Za-z0-9])/g)].map((m) => m[0]);
-  const named = text.replace(BRACKETED, "").replace(INLINE, (_all, n: string, particle: string | undefined) => {
+  const named = text
+    .replace(BRACKETED, (all: string, at: number, whole: string) => {
+      // "(S1, S2) 등은 …"처럼 번호가 문장의 주어면 이름으로 바꾸고, 낱말 뒤에 덧붙인 번호만 뺀다
+      if (/[^\s,·;]/.test(whole.slice(0, at).slice(-1))) return "";
+      const names = (all.match(/S\d+/g) ?? []).map((k) => byKey(k)).filter((s) => s !== undefined).map((s) => citeLabel(s).label);
+      return names.length ? `${at ? " " : ""}${[...new Set(names)].join(", ")}` : "";
+    })
+    .replace(INLINE, (_all, n: string, particle: string | undefined) => {
     const s = byKey(`S${n}`);
     if (!s) return `관련 연구${particle ? josa("구", particle) : ""}`;
     const c = citeLabel(s);

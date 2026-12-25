@@ -100,6 +100,8 @@ export function ChapterDrafter({
   const [inserting, setInserting] = useState(false);
   const stop = useRef(false);
   const gone = useRef(false);
+  /** 차례로 쓰는 동안에도 늘 최신 초안 (다음 절에 ‘앞 절에서 쓴 내용’으로 넘김) */
+  const drafts = useRef<Saved>({});
   const mode = useRef({ insert: false, replace: false });
   const busy = !!single || !!queue;
 
@@ -111,6 +113,7 @@ export function ChapterDrafter({
         // 쓰다가 닫힌 절은 ‘이어서 쓰기’로 보여 줌
         for (const [name, v] of Object.entries(kept))
           if ("status" in v) kept[name] = { ok: false, chapter: name, error: "쓰는 도중에 화면이 닫혔어요.", progress: v.progress };
+        drafts.current = { ...kept, ...drafts.current };
         setResults((cur) => ({ ...kept, ...cur }));
       } catch {
         // 보관된 것이 없거나 읽을 수 없으면 빈 목록으로 시작
@@ -136,7 +139,8 @@ export function ChapterDrafter({
   const states = useMemo(() => outline.map((_, i) => sectionState(body, outline, i)), [body, outline]);
   const filled = states.filter((s) => s.chars > 0).length;
 
-  const set = (name: string, item: Item) =>
+  const set = (name: string, item: Item) => {
+    drafts.current = { ...drafts.current, [name]: item };
     setResults((prev) => {
       const next = { ...prev, [name]: item };
       try {
@@ -146,6 +150,7 @@ export function ChapterDrafter({
       }
       return next;
     });
+  };
 
   /**
    * 절 하나: 개요 → 부분마다 따로 쓰기 → 합치기.
@@ -173,8 +178,13 @@ export function ChapterDrafter({
       toast.error("예전 초안을 히스토리에 남기지 못해서 새로 받지 않았어요", { description: "잠시 뒤 다시 시도해 주세요." });
       return { ok: false, chapter: name, error: "예전 초안을 히스토리에 남기지 못했어요." };
     }
+    // 앞 절의 초안 중 원고에 넣지 않은 것 (넣은 것은 서버가 원고에서 읽음)
+    const pending = outline.slice(0, outline.findIndex((o) => o.raw === name)).flatMap((o) => {
+      const d = drafts.current[o.raw];
+      return d && "ok" in d && d.ok && !d.inserted ? [{ chapter: o.raw, body: d.body, footnotes: d.footnotes.map((f) => ({ id: f.id, sourceId: f.sourceId })) }] : [];
+    });
     if (!progress) {
-      const { r, ms } = await twice<PlanReply>(0, 0, { step: "plan" });
+      const { r, ms } = await twice<PlanReply>(0, 0, { step: "plan", pending });
       if (!r.ok) return finish(r);
       progress = { target: r.target, plan: r.parts, done: [], costUsd: r.costUsd, ms };
     }
@@ -182,6 +192,7 @@ export function ChapterDrafter({
       const index: number = progress.done.length;
       const { r, ms }: { r: PartReply; ms: number } = await twice<PartReply>(index + 1, progress.plan.length, {
         step: "part",
+        pending,
         plan: progress.plan,
         index,
         before: progress.done.map((d) => d.body).join("\n\n"),

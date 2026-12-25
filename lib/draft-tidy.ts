@@ -6,7 +6,7 @@ import { stripMarks, type OkDraft, type TidyGroup } from "./draft-parts";
 
 const NEED = "[보완 필요]";
 /** 문장 끝(+ [보완 필요] + 각주 표시) 뒤의 빈칸에서 나눔 */
-const BREAK = /(?<=[.?!。][”"’)]?(?:\s*\[보완 필요\])?(?:\[\^[a-z0-9]+\])*)\s+(?!\[보완 필요\])(?=\S)/g;
+const BREAK = /(?<!(?:al|vs|No|Vol|pp?)\.)(?<=[.?!。][”"’)]?(?:\s*\[보완 필요\])?(?:\[\^[a-z0-9]+\])*)\s+(?!\[보완 필요\])(?=\S)/g;
 
 type Unit = { para: number; text: string };
 const parse = (body: string) => {
@@ -17,6 +17,10 @@ const parse = (body: string) => {
   });
   return { paras, units };
 };
+
+/** 문장마다 각주 id 와, 문단의 첫 문장인지 */
+export const splitSentences = (body: string) =>
+  parse(body).units.map((u, i, all) => ({ text: u.text, marks: [...u.text.matchAll(MARK_RE)].map((m) => m[1]), first: all[i - 1]?.para !== u.para }));
 
 /** AI 에 번호를 붙여 보낼 문장들 */
 export const draftSentences = (body: string) => parse(body).units.map((u) => stripMarks(u.text));

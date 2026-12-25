@@ -2,6 +2,7 @@ import { aiErrorMessage, isTimeout } from "@/lib/ai";
 import { guestBlock } from "@/lib/auth";
 import { draftPart, planDraft, tidyDraft } from "@/lib/chapter-draft";
 import type { PlanPart } from "@/lib/draft-parts";
+import type { PendingDraft } from "@/lib/draft-scope";
 import { getProjects } from "@/lib/store";
 
 // 한 번 부를 때 개요 하나, 부분 하나(1,000자 안팎), 또는 되풀이 점검 하나만 한다 → 버셀 무료 요금제 한도(300초)보다 훨씬 짧게 끝남.
@@ -20,6 +21,15 @@ function cleanPlan(v: unknown): PlanPart[] {
     plan: str(p?.plan, 1000),
     sourceIds: (Array.isArray(p?.sourceIds) ? p.sourceIds : []).slice(0, 40).map((s) => str(s, 200)),
     target: Number(p?.target) || 0,
+  }));
+}
+
+/** 앞 절의 초안 중 아직 원고에 넣지 않은 것 (같은 내용을 다시 쓰지 않게 참고만 함) */
+function cleanPending(v: unknown): PendingDraft[] {
+  return (Array.isArray(v) ? v : []).slice(0, 60).map((d: Partial<PendingDraft>) => ({
+    chapter: str(d?.chapter, 200),
+    body: str(d?.body, 60_000),
+    footnotes: (Array.isArray(d?.footnotes) ? d.footnotes : []).slice(0, 500).map((f) => ({ id: str(f?.id, 12), sourceId: f?.sourceId ? str(f.sourceId, 200) : null })),
   }));
 }
 
@@ -43,10 +53,10 @@ export async function POST(req: Request) {
     if (!(await getProjects()).some((p) => p.id === projectId)) return fail("프로젝트를 찾을 수 없어요.");
     const r =
       step === "plan"
-        ? await planDraft(projectId, chapter, opts)
+        ? await planDraft(projectId, chapter, cleanPending(input.pending), opts)
         : step === "tidy"
           ? await tidyDraft((Array.isArray(input.sentences) ? input.sentences : []).slice(0, 600).map((t) => str(t, 2000)), opts)
-          : await draftPart(projectId, chapter, { plan: cleanPlan(input.plan), index: Number(input.index) || 0, before: str(input.before, 200_000) }, opts);
+          : await draftPart(projectId, chapter, { plan: cleanPlan(input.plan), index: Number(input.index) || 0, before: str(input.before, 200_000), pending: cleanPending(input.pending) }, opts);
     return Response.json(r);
   } catch (e) {
     // 원인을 버셀 기록에서 찾을 수 있게 (글 내용·키는 남기지 않음)

@@ -362,7 +362,12 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 - 근거 글에 "[보완 필요]"가 붙은 내용은 확인된 사실처럼 쓰지 않는다.
 - "~할 것이다", "~하고자 한다" 같은 계획형 문장은 쓰지 않는다 (서론의 연구 목적 문장만 예외).
 
+[중국어 자료]
+- 본문은 한국어로만 쓴다. 중국어 낱말을 문장에 그대로 쓰지 말고 한국어로 옮긴다 (作息 → 생활 리듬, 亚健康 → 아건강, 熬夜 → 밤샘).
+- 원어가 꼭 필요한 용어만 처음 한 번 괄호로 적는다: 아건강(亚健康). 중국 저자 이름은 원어 그대로 둔다.
+
 [문체·구성]
+- sentences 의 text 하나는 주어와 서술어가 있고 마침표로 끝나는 완전한 문장 하나다. 한 문장을 여러 칸에 나누지 않는다.
 - 학위논문 문어체: "~이다", "~한다", "~하였다". 존댓말·구어체·"저는" 금지. 1인칭은 "본 연구", "연구자".
 - 제목에는 번호를 붙이지 않는다 (양식이 1.1. / 1.1.1 번호를 붙인다).
 - 다른 절에서 다룰 내용은 쓰지 않는다.
@@ -448,6 +453,9 @@ type DraftInput = {
   guide: string;
   earlier: string;
   facts: string;
+  /** 목차 전체의 담당 범위 · 앞 절에서 이미 쓴 내용 */
+  scope: string;
+  told: string;
   signal?: AbortSignal;
   noThinking?: boolean;
 };
@@ -458,6 +466,8 @@ const draftHead = (i: DraftInput) =>
     perspectiveBlock(i.research.perspective),
     i.earlier && `[M 앞에서 쓴 원고]\n${i.earlier}`,
     i.facts && `[F 앱의 자료 처리 기록 — 실제로 센 숫자]\n${i.facts}`,
+    i.scope && `[목차 전체와 절마다의 담당 범위]\n${i.scope}`,
+    i.told && `[앞 절에서 이미 쓴 내용 — 같은 내용을 다시 쓰지 말 것. 같은 자료를 쓰면 아직 쓰지 않은 다른 내용만 쓴다. 근거로 삼지 않는다]\n${i.told}`,
     i.guide && `[이 절의 근거 쓰는 법]\n${i.guide}`,
   ]
     .filter(Boolean)
@@ -515,7 +525,7 @@ const PartSchema = z.object({
 
 /** ② 개요의 한 부분만 쓰기. before = 앞에서 이미 쓴 글 */
 export async function writePart(
-  input: DraftInput & { plan: { section: string; heading: string; plan: string }[]; index: number; target: number; before: string; /** 앞부분에서 이미 설명한 자료의 본문 표기 */ told: string[] }
+  input: DraftInput & { plan: { section: string; heading: string; plan: string }[]; index: number; target: number; before: string; /** 앞부분에서 이미 설명한 자료의 본문 표기 */ shown: string[] }
 ) {
   const name = (p: { section: string; heading: string; plan: string }) => [p.section, p.heading, p.plan].filter(Boolean).join(" — ");
   return streamDraft(
@@ -530,11 +540,12 @@ ${input.plan.map((p, i) => `${i + 1}. ${name(p)}${i === input.index ? "  ← 이
 
 [앞에서 이미 쓴 글]
 ${input.before || "(없음 — 절의 첫머리)"}
-${input.told.length ? `\n[앞에서 이미 설명한 자료]\n${input.told.join(", ")}\n` : ""}
+${input.shown.length ? `\n[앞에서 이미 설명한 자료]\n${input.shown.join(", ")}\n` : ""}
 [할 일]
 개요의 ${input.index + 1}번 부분만 쓴다.
 - 분량: 공백 포함 약 ${n(input.target)}자. 문단 2~3개, 문단마다 4~6문장. 요약하듯 짧게 끝내지 않고, ${n(Math.round(input.target * 1.3))}자를 넘기지 않는다.
 - 앞에서 쓴 글에 자연스럽게 이어 쓴다. 이미 쓴 내용과 자료 설명을 반복하지 말 것. 앞에서 정의한 개념을 다시 정의하지 않고, 앞에서 소개한 자료를 다시 소개하지 않으며, 앞부분을 요약하며 시작하지 않는다.
+- 첫 문장은 앞부분의 끝 문장을 이어받는 조각이 아니라 그 자체로 완전한 새 문장으로 시작하고, 마지막 문장도 끝까지 맺는다.
 - 개요의 다른 부분이 맡은 내용은 쓰지 않는다.
 - 아래 채택 자료는 이 부분에만 배정한 것이다. 관계없는 것만 빼고 모두 쓴다. 자료마다 다른 내용을 끌어내 서로 견주고, 한 자료만 길게 설명하지 않는다.
 - 근거를 자세히 풀어 쓰고 서로 비교하고 연구 주제와 연결해 해석한다. 분량을 채우려고 근거 없는 내용을 지어내지 않는다.
@@ -558,6 +569,24 @@ export async function writeIntro(input: DraftInput & { children: string[]; targe
 - 새로운 수치·연구 결과·인용은 쓰지 않는다. sources 에는 D 또는 M 을 적는다.
 - 이 도입에서는 “본 장에서는 …을 살펴본다” 같은 안내 문장을 써도 된다.`,
     input
+  );
+}
+
+const KoreanSchema = z.object({ sentences: z.array(z.string()).describe("고친 문장들. 받은 순서와 개수 그대로") });
+
+/** 본문에 남은 중국어 낱말을 한국어로 (문장의 뜻·숫자·저자 표기는 그대로) */
+export async function toKorean(sentences: string[], opts: { signal?: AbortSignal; noThinking?: boolean }) {
+  return streamDraft(
+    KoreanSchema,
+    `[할 일]
+아래 논문 문장들에 남아 있는 중국어 낱말을 자연스러운 한국어로 옮긴다. 그 밖의 말은 바꾸지 않는다.
+- 저자(연도) 표기와 숫자는 한 글자도 바꾸지 않는다. 중국 저자 이름은 원어 그대로 둔다.
+- 꼭 필요한 용어만 한국어(원어)로 적는다: 아건강(亚健康). 조사도 자연스럽게 맞춘다.
+- 문장 수와 순서를 그대로 지킨다.
+
+[문장]
+${sentences.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
+    opts
   );
 }
 
