@@ -339,21 +339,27 @@ ${content || "(내용 없음)"}`,
 const HAIKU_PRICE = { input: 0.1, output: 0.5 };
 
 const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위논문 초안을 절 단위로, 여러 부분으로 나눠 쓰는 연구 보조자다.
-연구자가 '채택'한 자료만 근거로 쓴다. 자료 밖의 지식으로 내용을 채우지 않는다.
+주어진 근거만으로 쓴다. 근거 밖의 지식으로 내용을 채우지 않는다.
 
-[근거]
-- 문장마다 그 문장의 근거가 된 자료 번호(S1, S2 …)를 sources 에 적는다. 여러 자료면 모두 적는다.
-- 자료에 없는 수치·통계·연도·고유명사·연구 결과는 절대 지어내지 않는다.
-- 근거는 [자료의 원문(본문)]과 [연구자의 분석 결과(요약·토픽·키워드·메모)]뿐이다. 그 밖의 지식은 쓰지 않는다.
-- 근거 자료가 없는 문장은 sources 를 비워 둔다 (앱이 그 문장 끝에 "[보완 필요]"를 붙인다). 근거 없는 문장은 최소로 쓴다.
-- 자료 내용이 확실하지 않거나 앞부분만 있어서 판단이 어려운 곳은 문장 끝에 "[보완 필요]"를 붙인다.
-- "~할 것이다", "~하고자 한다" 같은 계획형 문장은 쓰지 않는다 (서론의 연구 목적 한 문장만 예외).
+[근거 번호 — 문장마다 sources 에 적는다. 여러 개면 모두]
+- S1, S2 …: 연구자가 채택한 자료. 시장·제도·소비자·개념·선행연구에 대한 사실은 반드시 S 를 적는다 (앱이 각주를 단다).
+- D: 연구 설계(연구 목적·연구 문제·나의 관점·목차). 본 연구가 무엇을 왜 어떻게 다루는지, 무엇을 주장하는지 말하는 문장.
+- M: 앞에서 쓴 원고. 앞 장·절의 내용을 정리하거나 이어받는 문장.
+- F: 앱의 자료 처리 기록. 자료를 모으고 분류하고 고른 과정과 그 수.
+- D·M·F 는 주어졌을 때만 쓴다. D 는 본 연구의 의도일 뿐이므로 바깥 세계의 사실을 뒷받침하는 데 쓰지 않는다.
+
+[원칙]
+- 근거에 없는 수치·통계·연도·고유명사·연구 결과는 절대 지어내지 않는다. 비율·합계도 직접 계산하지 말고 근거에 적힌 숫자만 그대로 쓴다.
+- 근거가 모자라도 거절하지 않는다. 있는 근거로 쓸 수 있는 만큼 쓰고, 모자란 곳에는 어떤 내용이 더 필요한지 짧게 한 문장만 쓴 뒤 문장 끝에 "[보완 필요]"를 붙인다.
+- 근거가 없는 문장은 sources 를 비워 둔다 (앱이 "[보완 필요]"를 붙인다). 그런 문장은 최소로 쓴다.
+- 근거 글에 "[보완 필요]"가 붙은 내용은 확인된 사실처럼 쓰지 않는다.
+- "~할 것이다", "~하고자 한다" 같은 계획형 문장은 쓰지 않는다 (서론의 연구 목적 문장만 예외).
 
 [문체·구성]
 - 학위논문 문어체: "~이다", "~한다", "~하였다". 존댓말·구어체·"저는" 금지. 1인칭은 "본 연구", "연구자".
 - 제목에는 번호를 붙이지 않는다 (양식이 1.1. / 1.1.1 번호를 붙인다).
 - 다른 절에서 다룰 내용은 쓰지 않는다.
-- [나의 관점]이 주어지면 논지·해석·강조점을 그 관점에 맞춘다 (근거는 여전히 채택 자료뿐).`;
+- [나의 관점]이 주어지면 논지·해석·강조점을 그 관점에 맞춘다.`;
 
 export type ChapterSourceInput = { key: string; title: string; meta: string; summary: string; excerpt: string; topic: string; analysis?: string };
 
@@ -430,24 +436,33 @@ type DraftInput = {
   chapter: string;
   research: ResearchBasis;
   sources: ChapterSourceInput[];
+  /** 절의 성격에 맞춘 근거 지시와, 자료 말고 쓰는 근거 */
+  guide: string;
+  earlier: string;
+  facts: string;
   signal?: AbortSignal;
   noThinking?: boolean;
 };
 
-const draftHead = (i: DraftInput) => `[연구 설정]
-${basisText(i.research)}
-
-${perspectiveBlock(i.research.perspective)}`;
+const draftHead = (i: DraftInput) =>
+  [
+    `[D 연구 설계]\n${basisText(i.research)}`,
+    perspectiveBlock(i.research.perspective),
+    i.earlier && `[M 앞에서 쓴 원고]\n${i.earlier}`,
+    i.facts && `[F 앱의 자료 처리 기록 — 실제로 센 숫자]\n${i.facts}`,
+    i.guide && `[이 절의 근거 쓰는 법]\n${i.guide}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+const adoptedBlock = (i: DraftInput) => `[S 연구자가 채택한 자료 ${i.sources.length}개]\n${sourceList(i.sources) || "(없음)"}`;
 
 const PlanSchema = z.object({
-  enough: z.boolean().describe("쓸 근거가 채택 자료에 있으면 true, 거의 없으면 false"),
-  reason: z.string().describe("enough 가 false 면 무엇이 부족한지 한 문장, true 면 빈 문자열"),
   parts: z.array(
     z.object({
       section: z.string().describe("이 부분부터 새 절이 시작되면 절 제목(번호 없이), 아니면 빈 문자열"),
       heading: z.string().describe("이 부분의 소제목(번호 없이), 소제목이 필요 없으면 빈 문자열"),
       plan: z.string().describe("이 부분에서 쓸 내용 1~2문장"),
-      sources: z.array(z.string()).describe("이 부분의 근거로 쓸 자료 번호 2~6개 (예: S3)"),
+      sources: z.array(z.string()).describe("이 부분의 근거로 쓸 채택 자료 번호 (예: S3). 많으면 6개까지, 필요 없으면 빈 배열"),
     })
   ),
 });
@@ -464,10 +479,9 @@ ${input.whole ? `‘${input.section}’ 장 전체` : `‘${input.chapter}’ �
 - 부분끼리 내용이 겹치지 않고 앞에서 뒤로 자연스럽게 이어지게 한다. 목차의 다른 절에서 다룰 내용은 넣지 않는다.
 - ${input.whole ? `첫 부분과 새 절이 시작되는 부분에 section(절 제목)을 적는다. ${KIND_GUIDE[input.kind ?? ""] ?? KIND_GUIDE.journal}` : "section 은 모두 빈 문자열로 둔다."}
 - ${input.allowHeadings ? "내용이 뚜렷이 나뉠 때만 heading(소제목)을 단다. 달면 첫 부분부터 단다." : "heading 은 모두 빈 문자열로 둔다."}
-- 이 부분과 관련된 채택 자료가 거의 없으면 enough=false, parts 는 빈 배열로 답한다.
+- 근거가 모자라도 부분을 모두 채워 계획한다. 근거가 있는 내용을 앞세우고, 무엇이 모자란지는 plan 에 적는다.
 
-[연구자가 채택한 자료 ${input.sources.length}개]
-${sourceList(input.sources)}`,
+${adoptedBlock(input)}`,
     input
   );
 }
@@ -479,7 +493,7 @@ const PartSchema = z.object({
         sentences: z.array(
           z.object({
             text: z.string().describe("한 문장 (학위논문 문어체 ~이다/~한다)"),
-            sources: z.array(z.string()).describe("이 문장의 근거가 된 자료 번호들 (예: S3). 근거 자료가 없으면 빈 배열"),
+            sources: z.array(z.string()).describe("이 문장의 근거 번호들 (예: S3, D, M, F). 근거가 없으면 빈 배열"),
           })
         ),
       })
@@ -509,11 +523,10 @@ ${input.before || "(없음 — 절의 첫머리)"}
 개요의 ${input.index + 1}번 부분만 쓴다.
 - 분량: 공백 포함 약 ${n(input.target)}자. 문단 2~3개, 문단마다 4~6문장. 요약하듯 짧게 끝내지 않고, ${n(Math.round(input.target * 1.3))}자를 넘기지 않는다.
 - 앞에서 쓴 글에 자연스럽게 이어 쓴다. 이미 쓴 내용을 되풀이하지 않고, 뒤 부분에서 다룰 내용을 미리 쓰지 않는다.
-- 채택 자료의 개념·논의·결과를 풀어 쓰고, 자료끼리 비교하고, 연구 주제와 연결해 해석한다. 근거 없는 내용을 지어내서 채우지 않는다.
+- 근거를 자세히 풀어 쓰고 서로 비교하고 연구 주제와 연결해 해석한다. 분량을 채우려고 근거 없는 내용을 지어내지 않는다.
 - 제목·소제목은 쓰지 않는다 (앱이 붙인다).
 
-[연구자가 채택한 자료 ${input.sources.length}개]
-${sourceList(input.sources)}`,
+${adoptedBlock(input)}`,
     input
   );
 }
@@ -528,7 +541,7 @@ export async function writeIntro(input: DraftInput & { children: string[]; targe
 ‘${input.section}’ 제목 바로 아래에 놓일 짧은 도입만 쓴다. 문단 1~2개, 모두 합쳐 공백 포함 200~${n(input.target)}자.
 이 아래에 이어질 내용: ${input.children.join(" / ")}
 - 이 부분이 무엇을 왜 다루는지와 아래 내용의 흐름만 안내한다. 아래 절의 내용을 미리 자세히 쓰지 않는다.
-- 수치·연구 결과·인용은 쓰지 않는다. sources 는 모두 빈 배열로 둔다.
+- 새로운 수치·연구 결과·인용은 쓰지 않는다. sources 에는 D 또는 M 을 적는다.
 - 이 도입에서는 “본 장에서는 …을 살펴본다” 같은 안내 문장을 써도 된다.`,
     input
   );

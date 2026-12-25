@@ -24,9 +24,7 @@ export type DraftPart = { body: string; footnotes: Footnote[]; used: string[]; n
 /** 쓰다 만 절: 여기부터 이어서 쓴다 */
 export type DraftProgress = { target: number; plan: PlanPart[]; done: DraftPart[]; costUsd: number; ms: number };
 
-type Fail =
-  | { ok: false; chapter: string; insufficient: true; reason: string; costUsd: number }
-  | { ok: false; chapter: string; insufficient?: false; error: string; timeout?: boolean };
+type Fail = { ok: false; chapter: string; error: string; timeout?: boolean };
 export type PlanReply = { ok: true; target: number; parts: PlanPart[]; costUsd: number } | Fail;
 export type PartReply = ({ ok: true; costUsd: number } & DraftPart) | Fail;
 

@@ -147,7 +147,7 @@ export function ChapterDrafter({
       for (let attempt = 0; attempt < 2; attempt++) {
         set(name, { status: "running", now, total, again: attempt > 0, progress });
         r = await ask<T>(name, { projectId, ...body, attempt });
-        if (r.ok || r.insufficient || gone.current) break;
+        if (r.ok || gone.current) break;
       }
       return { r, ms: Date.now() - started };
     }
@@ -185,8 +185,7 @@ export function ChapterDrafter({
       // 다 쓰면 그 절 자리에 넣는다 (이미 글이 있으면 ‘기존 글을 바꿀까요?’를 먼저 물음)
       setViewing(r);
       await insert(r, false);
-    } else if (r.insufficient) toast.warning(`‘${name}’ — 채택 자료가 부족해요`, { description: r.reason });
-    else toast.error(r.timeout ? "시간이 초과됐어요" : "초안을 받지 못했어요", { description: `${r.error} 원고는 그대로예요. 목록에서 다시 시도해 주세요.` });
+    } else toast.error(r.timeout ? "시간이 초과됐어요" : "초안을 받지 못했어요", { description: `${r.error} 원고는 그대로예요. 목록에서 다시 시도해 주세요.` });
   }
 
   /** 하나씩 차례로. 하나가 실패해도 다음으로 넘어간다 */
@@ -201,7 +200,7 @@ export function ChapterDrafter({
       if (stop.current || gone.current) break;
       setQueue({ total: names.length, done, now: name });
       const r = await runOne(name);
-      cost += "costUsd" in r ? r.costUsd : (r.progress?.costUsd ?? 0);
+      cost += r.ok ? r.costUsd : (r.progress?.costUsd ?? 0);
       if (r.ok) {
         ok++;
         if (mode.current.insert && !gone.current && (await onInsert(r, { replace: mode.current.replace, quiet: true })) === "done") {
@@ -258,77 +257,74 @@ export function ChapterDrafter({
           <Sparkles className="size-4 text-gold" /> 장별 AI 초안
         </p>
         <p className="text-xs text-muted-foreground">
-          <b>채택한 자료 {adoptedCount}개</b>만 근거로, <b>나의 관점</b>에 맞춰 절 하나씩 써요. 문장마다 근거 자료가 각주로 달리고, 자료에
-          없는 내용은 [보완 필요]로 표시돼요. 한 절을 1,000자 안팎씩 여러 부분으로 나눠 써요. 한 절에 약 10~40원.
+          <b>채택한 자료 {adoptedCount}개</b>를 근거로, <b>나의 관점</b>에 맞춰 절 하나씩 써요. 연구 목적·방법·결론과 도입은 연구 설계·앞에서 쓴
+          원고·앱의 자료 기록이 주된 근거예요. 자료를 쓴 문장엔 각주가 달리고, 근거가 모자란 곳은 [보완 필요]로 표시돼요. 한 절을 1,000자 안팎씩 여러 부분으로 나눠 써요. 한 절에 약 10~40원.
         </p>
       </div>
 
-      {adoptedCount === 0 ? (
+      {adoptedCount === 0 && (
         <p className="rounded-md bg-gold/15 px-3 py-2">
           채택한 자료가 없어요.{" "}
           <Link href="/sources" className="font-medium underline">
             자료 관리
           </Link>
-          에서 쓸 자료를 ‘채택’해 주세요.
+          에서 쓸 자료를 ‘채택’하면 각주가 달려요. 지금은 [보완 필요]가 많이 나와요.
         </p>
-      ) : (
-        <>
-          <div className="flex gap-2">
-            <select value={picked} onChange={(e) => setPicked(e.target.value)} className={selectClass} aria-label="초안을 받을 절">
-              {outline.map((o, i) => (
-                <option key={`${i}-${o.raw}`} value={o.raw}>
-                  {"\u00a0\u00a0".repeat(o.level - 1)}
-                  {o.raw} — {o.role === "intro" ? "짧은 도입" : `${num(o.target)}자`}
-                </option>
-              ))}
-            </select>
-            <Button size="sm" onClick={() => one(picked)} disabled={busy || disabled}>
-              {single ? <Loader2 className="animate-spin" /> : <Sparkles />}이 절 초안 받기
+      )}
+      <div className="flex gap-2">
+        <select value={picked} onChange={(e) => setPicked(e.target.value)} className={selectClass} aria-label="초안을 받을 절">
+          {outline.map((o, i) => (
+            <option key={`${i}-${o.raw}`} value={o.raw}>
+              {"\u00a0\u00a0".repeat(o.level - 1)}
+              {o.raw} — {o.role === "intro" ? "짧은 도입" : `${num(o.target)}자`}
+            </option>
+          ))}
+        </select>
+        <Button size="sm" onClick={() => one(picked)} disabled={busy || disabled}>
+          {single ? <Loader2 className="animate-spin" /> : <Sparkles />}이 절 초안 받기
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setStarting(true)} disabled={busy || disabled}>
+          {queue ? <Loader2 className="animate-spin" /> : <Layers />}
+          전체 장 차례로 쓰기 ({outline.length}개)
+        </Button>
+        {failed.length > 0 && !busy && (
+          <Button size="sm" variant="outline" onClick={() => runQueue(failed.map((o) => o.raw))} disabled={disabled}>
+            <RotateCcw /> 못 받은 절만 다시 쓰기 ({failed.length}개)
+          </Button>
+        )}
+      </div>
+      {single && (
+        <p className="inline-flex items-center gap-2 rounded-md border bg-card p-2.5" role="status">
+          <Loader2 className="size-4 animate-spin" /> {nowText}
+        </p>
+      )}
+      {queue && (
+        <div className="flex flex-col gap-1.5 rounded-md border bg-card p-2.5" role="status">
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">
+              <b>
+                {queue.done}/{queue.total}
+              </b>{" "}
+              · {nowText}
+            </span>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                stop.current = true;
+                toast.info("지금 쓰는 절까지만 받고 멈출게요.");
+              }}
+            >
+              멈추기
             </Button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setStarting(true)} disabled={busy || disabled}>
-              {queue ? <Loader2 className="animate-spin" /> : <Layers />}
-              전체 장 차례로 쓰기 ({outline.length}개)
-            </Button>
-            {failed.length > 0 && !busy && (
-              <Button size="sm" variant="outline" onClick={() => runQueue(failed.map((o) => o.raw))} disabled={disabled}>
-                <RotateCcw /> 못 받은 절만 다시 쓰기 ({failed.length}개)
-              </Button>
-            )}
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="h-full bg-primary transition-all" style={{ width: `${(queue.done / queue.total) * 100}%` }} />
           </div>
-          {single && (
-            <p className="inline-flex items-center gap-2 rounded-md border bg-card p-2.5" role="status">
-              <Loader2 className="size-4 animate-spin" /> {nowText}
-            </p>
-          )}
-          {queue && (
-            <div className="flex flex-col gap-1.5 rounded-md border bg-card p-2.5" role="status">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">
-                  <b>
-                    {queue.done}/{queue.total}
-                  </b>{" "}
-                  · {nowText}
-                </span>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    stop.current = true;
-                    toast.info("지금 쓰는 절까지만 받고 멈출게요.");
-                  }}
-                >
-                  멈추기
-                </Button>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className="h-full bg-primary transition-all" style={{ width: `${(queue.done / queue.total) * 100}%` }} />
-              </div>
-              <p className="text-xs text-muted-foreground">다 쓸 때까지 이 화면을 열어 두세요. 다른 메뉴로 가면 멈춰요.</p>
-            </div>
-          )}
-        </>
+          <p className="text-xs text-muted-foreground">다 쓸 때까지 이 화면을 열어 두세요. 다른 메뉴로 가면 멈춰요.</p>
+        </div>
       )}
 
       <ul className="flex flex-col gap-1.5">
@@ -372,10 +368,8 @@ export function ChapterDrafter({
               </p>
               {bad && (
                 <p className="mt-0.5 inline-flex items-start gap-1 text-xs">
-                  <CircleAlert className={cn("mt-0.5 size-3.5 shrink-0", bad.insufficient ? "text-gold" : "text-destructive")} />
-                  {bad.insufficient
-                    ? `채택 자료가 부족해요: ${bad.reason}`
-                    : `${bad.error}${bad.progress?.done.length ? ` 앞의 ${bad.progress.done.length}개 부분은 보관해 두었어요.` : ""} 원고는 그대로예요.`}
+                  <CircleAlert className={"mt-0.5 size-3.5 shrink-0 text-destructive"} />
+                  {`${bad.error}${bad.progress?.done.length ? ` 앞의 ${bad.progress.done.length}개 부분은 보관해 두었어요.` : ""} 원고는 그대로예요.`}
                 </p>
               )}
             </li>
