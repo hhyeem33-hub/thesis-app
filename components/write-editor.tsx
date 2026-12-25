@@ -20,7 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { fetchVersion, markDocStage, restoreVersion, saveDocument, tempSaveDocument } from "@/app/write-actions";
+import { fetchVersion, markDocStage, restoreVersion, keepVersion, saveDocument, tempSaveDocument } from "@/app/write-actions";
 import { AbstractCard } from "@/components/writing-flow";
 import { FeedbackPanel } from "@/components/feedback-panel";
 import { ReviewPanel } from "@/components/review-panel";
@@ -406,6 +406,7 @@ export function WriteEditor({
       body: placeSection(cur.body, sectionItems, index, fresh.body),
       // 예전 각주는 지우지 않고 그대로 둔다 (본문에서 안 쓰는 각주로 남음)
       footnotes: [...cur.footnotes, ...fresh.footnotes],
+      gaps: { ...cur.gaps, [d.chapter]: d.notes ?? [] },
     });
     // 저장하는 동안 고친 글도 잃지 않게, 지금 원고(latest)에 넣어 저장하고 화면에도 같은 방식으로 넣는다
     const base = latest.current;
@@ -423,6 +424,20 @@ export function WriteEditor({
     setVersions((v) => [r.version, ...v]);
     if (!quiet) toast.success(`‘${d.chapter}’ 자리에 넣고 저장했어요`, { description: "히스토리에 버전으로 남았어요. 각주·참고문헌도 함께 정리돼요." });
     return "done";
+  }
+
+  /** 원고에 넣지 않은 예전 초안을 히스토리에 보관 (지금 원고는 바꾸지 않음) → 그 절을 다시 받아도 사라지지 않음 */
+  async function keepDraft(d: OkDraft): Promise<boolean> {
+    const index = sectionItems.findIndex((i) => i.raw === d.chapter);
+    if (index < 0) return false;
+    const cur = latest.current;
+    const old = renewIds(d, new Set(cur.footnotes.map((f) => f.id)));
+    const r = await keepVersion({
+      doc: { ...cur, body: placeSection(cur.body, sectionItems, index, old.body), footnotes: [...cur.footnotes, ...old.footnotes] },
+      memo: `예전 AI 초안 보관: ${d.chapter}`.slice(0, 100),
+    });
+    if (r.ok) setVersions((v) => [r.version, ...v]);
+    return r.ok;
   }
 
   /** 임시저장: 히스토리에 남기지 않고 원고만 보관 */
@@ -810,7 +825,9 @@ export function WriteEditor({
                 body={doc.body}
                 adoptedCount={adoptedCount}
                 disabled={guest}
+                gaps={doc.gaps}
                 onInsert={insertSection}
+                onKeep={keepDraft}
                 renderPreview={(d) => (
                   <Preview
                     doc={{ title: doc.title, body: d.body, footnotes: d.footnotes }}

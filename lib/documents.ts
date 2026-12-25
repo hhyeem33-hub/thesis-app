@@ -9,6 +9,7 @@ import {
   dbListVersions,
   dbSaveDoc,
   dbSaveDocOnly,
+  dbSaveVersionOnly,
   ONLINE,
 } from "./db";
 import type { AiDraftRecord, DocVersion, ThesisDoc } from "./types";
@@ -89,6 +90,15 @@ export async function saveDocWithVersion(doc: ThesisDoc, memo: string): Promise<
   const versions = await readJson<DocVersion[]>(VERSIONS_FILE, []);
   versions.push(version);
   await writeJson(VERSIONS_FILE, versions);
+  return version;
+}
+
+/** 히스토리에만 버전을 남긴다 (지금 원고는 그대로) */
+export async function saveVersionOnly(doc: ThesisDoc, memo: string): Promise<DocVersion> {
+  const now = new Date().toISOString();
+  const version: DocVersion = { id: randomUUID(), projectId: doc.projectId, savedAt: now, chars: countChars(doc.body), memo: memo.trim().slice(0, 100), doc: { ...doc, updatedAt: now } };
+  if (ONLINE) await dbSaveVersionOnly(version);
+  else await writeJson(VERSIONS_FILE, [...(await readJson<DocVersion[]>(VERSIONS_FILE, [])), version]);
   return version;
 }
 

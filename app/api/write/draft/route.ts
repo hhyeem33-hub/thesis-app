@@ -1,10 +1,10 @@
 import { aiErrorMessage, isTimeout } from "@/lib/ai";
 import { guestBlock } from "@/lib/auth";
-import { draftPart, planDraft } from "@/lib/chapter-draft";
+import { draftPart, planDraft, tidyDraft } from "@/lib/chapter-draft";
 import type { PlanPart } from "@/lib/draft-parts";
 import { getProjects } from "@/lib/store";
 
-// 한 번 부를 때 개요 하나 또는 부분 하나(1,000자 안팎)만 쓴다 → 버셀 무료 요금제 한도(300초)보다 훨씬 짧게 끝남.
+// 한 번 부를 때 개요 하나, 부분 하나(1,000자 안팎), 또는 되풀이 점검 하나만 한다 → 버셀 무료 요금제 한도(300초)보다 훨씬 짧게 끝남.
 // 서버 함수(action)로 하면 받는 동안 저장이 줄을 서서 기다리므로 따로 둔 주소다.
 export const maxDuration = 120;
 /** 버셀이 끊기 전에 우리가 먼저 멈추고 그 부분만 다시 하게 한다 */
@@ -38,13 +38,15 @@ export async function POST(req: Request) {
     // 한 번 끊겨서 다시 할 때는 AI 의 ‘생각’을 꺼서 답 길이를 모두 본문에 쓰게 함
     noThinking: Number(input.attempt) > 0,
   };
-  const step = input.step === "part" ? "part" : "plan";
+  const step = input.step === "part" || input.step === "tidy" ? input.step : "plan";
   try {
     if (!(await getProjects()).some((p) => p.id === projectId)) return fail("프로젝트를 찾을 수 없어요.");
     const r =
       step === "plan"
         ? await planDraft(projectId, chapter, opts)
-        : await draftPart(projectId, chapter, { plan: cleanPlan(input.plan), index: Number(input.index) || 0, before: str(input.before, 200_000) }, opts);
+        : step === "tidy"
+          ? await tidyDraft((Array.isArray(input.sentences) ? input.sentences : []).slice(0, 600).map((t) => str(t, 2000)), opts)
+          : await draftPart(projectId, chapter, { plan: cleanPlan(input.plan), index: Number(input.index) || 0, before: str(input.before, 200_000) }, opts);
     return Response.json(r);
   } catch (e) {
     // 원인을 버셀 기록에서 찾을 수 있게 (글 내용·키는 남기지 않음)

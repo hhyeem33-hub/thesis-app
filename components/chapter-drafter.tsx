@@ -6,14 +6,15 @@ import { CircleAlert, CircleCheck, Eye, Layers, Loader2, RotateCcw, Sparkles } f
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { joinParts, type ChapterDraft, type DraftProgress, type PartReply, type PlanReply } from "@/lib/draft-parts";
+import { joinParts, type ChapterDraft, type DraftProgress, type PartReply, type PlanReply, type TidyReply } from "@/lib/draft-parts";
+import { applyTidy, draftSentences, sameGroups } from "@/lib/draft-tidy";
 import { sectionState, type OutlineItem } from "@/lib/outline-plan";
 import type { Footnote } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export type OkDraft = Extract<ChapterDraft, { ok: true }>;
 export type InsertResult = "done" | "has-text" | "failed";
-/** now 0 = 개요 짜는 중, 1부터 = 그 부분을 쓰는 중 */
+/** now 0 = 개요 짜는 중, 1부터 = 그 부분을 쓰는 중, total 보다 크면 = 되풀이 문장 정리 중 */
 type Running = { status: "running"; now: number; total: number; again?: boolean; progress?: DraftProgress };
 type Item = Running | (ChapterDraft & { inserted?: boolean });
 type Saved = Record<string, Item>;
@@ -27,14 +28,14 @@ const shortName = (raw: string) => {
   return m ? `${m[0]}절` : raw;
 };
 const stepText = (name: string, r: Running) =>
-  `${shortName(name)} · ${r.now === 0 ? "개요 짜는 중" : `${r.now}/${r.total} 부분 ${r.again ? "다시 " : ""}쓰는 중`}`;
+  `${shortName(name)} · ${r.now === 0 ? "개요 짜는 중" : r.now > r.total ? "반복 문장 정리 중" : `${r.now}/${r.total} 부분 ${r.again ? "다시 " : ""}쓰는 중`}`;
 const storeKey = (projectId: string) => `section-drafts:${projectId}`;
 
 const selectClass =
   "h-8 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** 개요 하나 또는 부분 하나를 받는다. 서버가 100초 안에 끝내거나 멈춘다 */
-async function ask<T extends PlanReply | PartReply>(chapter: string, body: object): Promise<T> {
+async function ask<T extends PlanReply | PartReply | TidyReply>(chapter: string, body: object): Promise<T> {
   const fail = (error: string, timeout = false) => ({ ok: false, chapter, error, timeout }) as T;
   try {
     const res = await fetch("/api/write/draft", {
@@ -51,6 +52,16 @@ async function ask<T extends PlanReply | PartReply>(chapter: string, body: objec
   }
 }
 
+function NoteList({ notes }: { notes: string[] }) {
+  return (
+    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+      {notes.map((t) => (
+        <li key={t}>{t}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** 글쓰기 → AI 초안 탭: 목차의 절을 골라 채택 자료로 초안 받기 → 미리보기 → 그 절 자리에만 넣기 */
 export function ChapterDrafter({
   projectId,
@@ -59,7 +70,9 @@ export function ChapterDrafter({
   adoptedCount,
   disabled,
   renderPreview,
+  gaps,
   onInsert,
+  onKeep,
 }: {
   projectId: string;
   items: OutlineItem[];
@@ -69,7 +82,11 @@ export function ChapterDrafter({
   disabled?: boolean;
   renderPreview: (doc: { body: string; footnotes: Footnote[] }) => React.ReactNode;
   /** 그 절 자리에 넣고 히스토리에 저장. 이미 글이 있는데 replace 가 아니면 "has-text" */
+  /** 원고에 넣은 절의 보완 목록 */
+  gaps?: Record<string, string[]>;
   onInsert: (draft: OkDraft, opts: { replace: boolean; quiet?: boolean }) => Promise<InsertResult>;
+  /** 원고에 넣지 않은 예전 초안을 히스토리에 보관 */
+  onKeep: (d: OkDraft) => Promise<boolean>;
 }) {
   const [picked, setPicked] = useState((outline.find((o) => o.role !== "intro") ?? outline[0])?.raw ?? "");
   const [results, setResults] = useState<Saved>({});
@@ -141,7 +158,7 @@ export function ChapterDrafter({
       set(name, r);
       return r;
     };
-    async function twice<T extends PlanReply | PartReply>(now: number, total: number, body: object) {
+    async function twice<T extends PlanReply | PartReply | TidyReply>(now: number, total: number, body: object) {
       const started = Date.now();
       let r!: T;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -150,6 +167,11 @@ export function ChapterDrafter({
         if (r.ok || gone.current) break;
       }
       return { r, ms: Date.now() - started };
+    }
+    // 원고에 넣지 않은 예전 초안은 새로 받기 전에 히스토리에 남긴다 (못 남기면 새로 받지 않음)
+    if (before && "ok" in before && before.ok && !before.inserted && !(await onKeep(before))) {
+      toast.error("예전 초안을 히스토리에 남기지 못해서 새로 받지 않았어요", { description: "잠시 뒤 다시 시도해 주세요." });
+      return { ok: false, chapter: name, error: "예전 초안을 히스토리에 남기지 못했어요." };
     }
     if (!progress) {
       const { r, ms } = await twice<PlanReply>(0, 0, { step: "plan" });
@@ -167,13 +189,23 @@ export function ChapterDrafter({
       if (!r.ok) return finish({ ...r, progress: { ...progress, ms: progress.ms + ms } });
       progress = {
         ...progress,
-        done: [...progress.done, { body: r.body, footnotes: r.footnotes, used: r.used, needCheck: r.needCheck }],
+        done: [...progress.done, { body: r.body, footnotes: r.footnotes, used: r.used, needCheck: r.needCheck, notes: r.notes }],
         costUsd: progress.costUsd + r.costUsd,
         ms: progress.ms + ms,
       };
       if (gone.current && progress.done.length < progress.plan.length) return finish({ ok: false, chapter: name, error: "화면을 떠나서 멈췄어요.", progress });
     }
-    return finish(joinParts(name, progress));
+    // 거의 같은 문장은 규칙으로 바로 정리하고, 말만 바꾼 되풀이는 AI 에게 찾게 한다
+    const joined = joinParts(name, progress);
+    let draft = applyTidy(joined, sameGroups(draftSentences(joined.body)));
+    if (progress.plan.length > 1 && !gone.current) {
+      const total = progress.plan.length;
+      const { r, ms } = await twice<TidyReply>(total + 1, total, { step: "tidy", sentences: draftSentences(draft.body) });
+      if (r.ok) draft = { ...applyTidy(draft, r.groups, 0.35), costUsd: draft.costUsd + r.costUsd };
+      else draft = { ...draft, notes: [...(draft.notes ?? []), "반복 문장 AI 점검을 받지 못해 거의 같은 문장만 정리했어요. 비슷한 설명이 되풀이되는지 한 번 읽어 봐 주세요."] };
+      draft = { ...draft, ms: (draft.ms ?? 0) + ms };
+    }
+    return finish(draft);
   }
 
   async function one(name: string) {
@@ -332,6 +364,7 @@ export function ChapterDrafter({
           const it = results[o.raw];
           const now = states[i];
           const done = it && "ok" in it && it.ok ? it : null;
+          const notes = (done && !done.inserted ? done.notes : gaps?.[o.raw]) ?? [];
           const bad = it && "ok" in it && !it.ok ? it : null;
           return (
             <li key={`${i}-${o.raw}`} className={cn("rounded-md border bg-card px-2.5 py-1.5", o.level > 1 && "ml-3", o.level > 2 && "ml-6")}>
@@ -341,7 +374,7 @@ export function ChapterDrafter({
                 </span>
                 {it && "status" in it && (
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                    <Loader2 className="size-3.5 animate-spin" /> {it.now === 0 ? "개요 짜는 중" : `${it.now}/${it.total} 부분`}
+                    <Loader2 className="size-3.5 animate-spin" /> {it.now === 0 ? "개요 짜는 중" : it.now > it.total ? "반복 정리 중" : `${it.now}/${it.total} 부분`}
                   </span>
                 )}
                 {done?.inserted && (
@@ -366,6 +399,12 @@ export function ChapterDrafter({
                 {done?.ms ? ` (${Math.round(done.ms / 1000)}초)` : ""}
                 {" · "}지금 원고 {num(now.chars)}자
               </p>
+              {notes.length > 0 && (
+                <details className="mt-0.5 text-xs">
+                  <summary className="cursor-pointer text-muted-foreground">보완 목록 {notes.length}개</summary>
+                  <NoteList notes={notes} />
+                </details>
+              )}
               {bad && (
                 <p className="mt-0.5 inline-flex items-start gap-1 text-xs">
                   <CircleAlert className={"mt-0.5 size-3.5 shrink-0 text-destructive"} />
@@ -425,11 +464,18 @@ export function ChapterDrafter({
                 <DialogDescription>
                   목표 {num(viewing.target)}자 / 결과 {num(viewing.chars)}자
                   {viewing.ms ? ` · ${viewing.parts}개 부분 · ${Math.round(viewing.ms / 1000)}초` : ""} · 각주 {viewing.footnotes.length}개 · 근거 자료 {viewing.used.length}개 ·
-                  [보완 필요] {viewing.needCheck}곳 · {won(viewing.costUsd)}.{" "}
+                  [보완 필요] {viewing.needCheck}곳
+                  {viewing.tidied ? ` · 반복 문장 ${viewing.tidied}개 정리` : ""} · {won(viewing.costUsd)}.{" "}
                   {"inserted" in viewing ? "원고에 넣은 초안이에요." : "아직 원고에 들어가지 않았어요."}
                 </DialogDescription>
               </DialogHeader>
               <div className="rounded-lg border bg-card p-4">{renderPreview({ body: viewing.body, footnotes: viewing.footnotes })}</div>
+              {!!viewing.notes?.length && (
+                <details className="text-xs" open>
+                  <summary className="cursor-pointer font-medium">보완 목록 {viewing.notes.length}개 (본문에는 들어가지 않아요)</summary>
+                  <NoteList notes={viewing.notes} />
+                </details>
+              )}
               <details className="text-xs text-muted-foreground">
                 <summary className="cursor-pointer">근거로 쓴 채택 자료 {viewing.used.length}개</summary>
                 <ul className="mt-1 list-disc pl-5">

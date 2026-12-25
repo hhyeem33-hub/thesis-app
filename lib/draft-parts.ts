@@ -19,7 +19,7 @@ export type PlanPart = {
 };
 
 /** 다 쓴 부분 하나 */
-export type DraftPart = { body: string; footnotes: Footnote[]; used: string[]; needCheck: number };
+export type DraftPart = { body: string; footnotes: Footnote[]; used: string[]; needCheck: number; /** 본문 밖 메모 (보완 목록) */ notes?: string[] };
 
 /** 쓰다 만 절: 여기부터 이어서 쓴다 */
 export type DraftProgress = { target: number; plan: PlanPart[]; done: DraftPart[]; costUsd: number; ms: number };
@@ -27,6 +27,9 @@ export type DraftProgress = { target: number; plan: PlanPart[]; done: DraftPart[
 type Fail = { ok: false; chapter: string; error: string; timeout?: boolean };
 export type PlanReply = { ok: true; target: number; parts: PlanPart[]; costUsd: number } | Fail;
 export type PartReply = ({ ok: true; costUsd: number } & DraftPart) | Fail;
+/** 같은 내용을 되풀이한 문장 묶음 (문장 번호는 0부터). merged = 합친 문장, 비면 keep 문장 그대로 */
+export type TidyGroup = { keep: number; drop: number[]; merged: string };
+export type TidyReply = { ok: true; groups: TidyGroup[]; costUsd: number } | Fail;
 
 export type ChapterDraft =
   | {
@@ -46,8 +49,14 @@ export type ChapterDraft =
       /** 걸린 시간 · 나눠 쓴 부분 수 */
       ms?: number;
       parts?: number;
+      /** 보완 목록: 자료 상태·모자란 근거 (본문에는 넣지 않음) */
+      notes?: string[];
+      /** 되풀이라서 합치거나 뺀 문장 수 */
+      tidied?: number;
     }
   | (Fail & { progress?: DraftProgress });
+
+export type OkDraft = Extract<ChapterDraft, { ok: true }>;
 
 export const stripMarks = (t: string) => t.replace(MARK_RE, "");
 
@@ -65,7 +74,7 @@ export function renewIds<T extends { body: string; footnotes: Footnote[] }>(part
 }
 
 /** 부분들을 순서대로 합쳐 초안 하나로 */
-export function joinParts(chapter: string, p: DraftProgress): Extract<ChapterDraft, { ok: true }> {
+export function joinParts(chapter: string, p: DraftProgress): OkDraft {
   const taken = new Set<string>();
   const parts = p.done.map((d) => renewIds(d, taken));
   const body = parts.map((d) => d.body).join("\n\n");
@@ -81,5 +90,6 @@ export function joinParts(chapter: string, p: DraftProgress): Extract<ChapterDra
     costUsd: p.costUsd,
     ms: p.ms,
     parts: parts.length,
+    notes: [...new Set(parts.flatMap((d) => d.notes ?? []))],
   };
 }

@@ -350,8 +350,15 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 
 [원칙]
 - 근거에 없는 수치·통계·연도·고유명사·연구 결과는 절대 지어내지 않는다. 비율·합계도 직접 계산하지 말고 근거에 적힌 숫자만 그대로 쓴다.
-- 근거가 모자라도 거절하지 않는다. 있는 근거로 쓸 수 있는 만큼 쓰고, 모자란 곳에는 어떤 내용이 더 필요한지 짧게 한 문장만 쓴 뒤 문장 끝에 "[보완 필요]"를 붙인다.
-- 근거가 없는 문장은 sources 를 비워 둔다 (앱이 "[보완 필요]"를 붙인다). 그런 문장은 최소로 쓴다.
+- 근거가 모자라도 거절하지 않는다. 있는 근거로 쓸 수 있는 만큼 쓴다. 논지에 꼭 필요한데 근거가 없는 문장만 sources 를 비워 쓴다 (앱이 "[보완 필요]"를 붙인다). 그런 문장은 최소로 쓴다.
+- 본문은 완성된 논문 글이다. 작업 메모를 본문에 쓰지 않는다: 자료가 초록만 있다, 일부만 확인된다, 자료가 부족하다, 무엇을 더 찾아야 한다, [보완 필요]로 둔다 같은 말은 모두 notes 에 적는다.
+
+[자료를 부르는 법]
+- 본문 문장 안에 S1, S2, D, M, F 같은 번호를 절대 쓰지 않는다. 번호는 sources 칸에만 적는다.
+- 본문에서 자료를 부를 때는 자료마다 적힌 "본문 표기"를 그대로 쓴다. 예: 강병규(2006)는 …라고 보았다. 저자가 없는 기사는 매체명(연도)이다.
+- 쪽수는 붙이지 않는다.
+- 문장마다 저자를 부르지 않는다. 처음 소개할 때나 견해를 견줄 때만 부른다.
+
 - 근거 글에 "[보완 필요]"가 붙은 내용은 확인된 사실처럼 쓰지 않는다.
 - "~할 것이다", "~하고자 한다" 같은 계획형 문장은 쓰지 않는다 (서론의 연구 목적 문장만 예외).
 
@@ -361,7 +368,7 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 - 다른 절에서 다룰 내용은 쓰지 않는다.
 - [나의 관점]이 주어지면 논지·해석·강조점을 그 관점에 맞춘다.`;
 
-export type ChapterSourceInput = { key: string; title: string; meta: string; summary: string; excerpt: string; topic: string; analysis?: string };
+export type ChapterSourceInput = { key: string; /** 본문 표기: 강병규(2006) */ label: string; title: string; meta: string; summary: string; excerpt: string; topic: string; analysis?: string };
 
 /** 글 종류별 장 초안 구성 지시 */
 const KIND_GUIDE: Record<string, string> = {
@@ -377,6 +384,7 @@ const sourceList = (sources: ChapterSourceInput[]) =>
   sources
     .map(
       (s) => `[${s.key}] ${s.title}
+본문 표기: ${s.label}
 서지: ${s.meta}
 배정된 목차: ${s.topic || "(없음)"}
 요약: ${s.summary || "(없음)"}
@@ -462,7 +470,7 @@ const PlanSchema = z.object({
       section: z.string().describe("이 부분부터 새 절이 시작되면 절 제목(번호 없이), 아니면 빈 문자열"),
       heading: z.string().describe("이 부분의 소제목(번호 없이), 소제목이 필요 없으면 빈 문자열"),
       plan: z.string().describe("이 부분에서 쓸 내용 1~2문장"),
-      sources: z.array(z.string()).describe("이 부분의 근거로 쓸 채택 자료 번호 (예: S3). 많으면 6개까지, 필요 없으면 빈 배열"),
+      sources: z.array(z.string()).describe("이 부분에만 배정하는 채택 자료 번호 3~5개 (예: S3). 다른 부분과 겹치지 않게. 필요 없으면 빈 배열"),
     })
   ),
 });
@@ -476,10 +484,13 @@ export async function planSection(input: DraftInput & { count: number; target: n
 [할 일]
 ${input.whole ? `‘${input.section}’ 장 전체` : `‘${input.chapter}’ 장의 ‘${input.section}’ 절`}를 쓰기 위한 짧은 개요를 만든다. 본문은 아직 쓰지 않는다.
 - 정확히 ${input.count}개 부분으로 나눈다. 부분마다 약 ${n(Math.round(input.target / input.count))}자를 쓸 것이다.
-- 부분끼리 내용이 겹치지 않고 앞에서 뒤로 자연스럽게 이어지게 한다. 목차의 다른 절에서 다룰 내용은 넣지 않는다.
+- 부분마다 서로 다른 소주제를 맡긴다. 같은 개념·같은 자료 설명이 두 부분에 나오지 않게 하고, 앞에서 뒤로 자연스럽게 이어지게 한다.
+- 자료는 부분마다 다르게 배정한다. 한 자료는 한 부분에만 넣는다. 학위논문·학술지논문을 먼저 고르고, 신문·보고서는 시장 현황이나 제도처럼 논문에 없는 내용에만 쓴다.
+- plan 에는 자료 번호를 쓰지 않는다.
+-  목차의 다른 절에서 다룰 내용은 넣지 않는다.
 - ${input.whole ? `첫 부분과 새 절이 시작되는 부분에 section(절 제목)을 적는다. ${KIND_GUIDE[input.kind ?? ""] ?? KIND_GUIDE.journal}` : "section 은 모두 빈 문자열로 둔다."}
 - ${input.allowHeadings ? "내용이 뚜렷이 나뉠 때만 heading(소제목)을 단다. 달면 첫 부분부터 단다." : "heading 은 모두 빈 문자열로 둔다."}
-- 근거가 모자라도 부분을 모두 채워 계획한다. 근거가 있는 내용을 앞세우고, 무엇이 모자란지는 plan 에 적는다.
+- 근거가 모자라도 부분을 모두 채워 계획한다. 근거가 있는 내용을 앞세운다.
 
 ${adoptedBlock(input)}`,
     input
@@ -499,11 +510,12 @@ const PartSchema = z.object({
       })
     )
     .describe("이 부분의 문단들 (제목은 쓰지 않음)"),
+  notes: z.array(z.string()).describe("본문에 넣지 않을 작업 메모: 자료 상태(초록만 있음 등), 더 찾아야 할 근거. 짧게, 없으면 빈 배열"),
 });
 
 /** ② 개요의 한 부분만 쓰기. before = 앞에서 이미 쓴 글 */
 export async function writePart(
-  input: DraftInput & { plan: { section: string; heading: string; plan: string }[]; index: number; target: number; before: string }
+  input: DraftInput & { plan: { section: string; heading: string; plan: string }[]; index: number; target: number; before: string; /** 앞부분에서 이미 설명한 자료의 본문 표기 */ told: string[] }
 ) {
   const name = (p: { section: string; heading: string; plan: string }) => [p.section, p.heading, p.plan].filter(Boolean).join(" — ");
   return streamDraft(
@@ -518,11 +530,13 @@ ${input.plan.map((p, i) => `${i + 1}. ${name(p)}${i === input.index ? "  ← 이
 
 [앞에서 이미 쓴 글]
 ${input.before || "(없음 — 절의 첫머리)"}
-
+${input.told.length ? `\n[앞에서 이미 설명한 자료]\n${input.told.join(", ")}\n` : ""}
 [할 일]
 개요의 ${input.index + 1}번 부분만 쓴다.
 - 분량: 공백 포함 약 ${n(input.target)}자. 문단 2~3개, 문단마다 4~6문장. 요약하듯 짧게 끝내지 않고, ${n(Math.round(input.target * 1.3))}자를 넘기지 않는다.
-- 앞에서 쓴 글에 자연스럽게 이어 쓴다. 이미 쓴 내용을 되풀이하지 않고, 뒤 부분에서 다룰 내용을 미리 쓰지 않는다.
+- 앞에서 쓴 글에 자연스럽게 이어 쓴다. 이미 쓴 내용과 자료 설명을 반복하지 말 것. 앞에서 정의한 개념을 다시 정의하지 않고, 앞에서 소개한 자료를 다시 소개하지 않으며, 앞부분을 요약하며 시작하지 않는다.
+- 개요의 다른 부분이 맡은 내용은 쓰지 않는다.
+- 아래 채택 자료는 이 부분에만 배정한 것이다. 관계없는 것만 빼고 모두 쓴다. 자료마다 다른 내용을 끌어내 서로 견주고, 한 자료만 길게 설명하지 않는다.
 - 근거를 자세히 풀어 쓰고 서로 비교하고 연구 주제와 연결해 해석한다. 분량을 채우려고 근거 없는 내용을 지어내지 않는다.
 - 제목·소제목은 쓰지 않는다 (앱이 붙인다).
 
@@ -544,6 +558,33 @@ export async function writeIntro(input: DraftInput & { children: string[]; targe
 - 새로운 수치·연구 결과·인용은 쓰지 않는다. sources 에는 D 또는 M 을 적는다.
 - 이 도입에서는 “본 장에서는 …을 살펴본다” 같은 안내 문장을 써도 된다.`,
     input
+  );
+}
+
+const TidySchema = z.object({
+  groups: z.array(
+    z.object({
+      keep: z.number().describe("남길 문장 번호 (가장 먼저 나온 문장)"),
+      drop: z.array(z.number()).describe("keep 과 같은 내용이라 뺄 문장 번호들"),
+      merged: z.string().describe("뺄 문장에만 있는 내용을 keep 에 합친 문장. 합칠 것이 없으면 빈 문자열"),
+    })
+  ),
+});
+
+/** ③ 절 전체에서 같은 내용을 되풀이한 문장 찾기 (무엇을 뺄지만 받고, 글은 앱이 고친다) */
+export async function findRepeats(sentences: string[], opts: { signal?: AbortSignal; noThinking?: boolean }) {
+  return streamDraft(
+    TidySchema,
+    `[할 일]
+아래는 논문 한 절의 문장들이다. 새 글을 쓰지 말고, 같은 내용을 두 번 이상 설명한 문장만 찾아 묶는다.
+- 같은 자료를 같은 내용으로 다시 설명한 문장, 같은 개념을 다시 정의한 문장, 앞 내용을 그대로 다시 요약한 문장이 대상이다.
+- 같은 자료라도 다른 내용(다른 결과·다른 대상)을 말하면 되풀이가 아니다. 애매하면 묶지 않는다.
+- keep 은 먼저 나온 문장, drop 은 뒤에 되풀이한 문장이다. 뺀 뒤에도 앞뒤 글이 이어져야 한다.
+- merged 는 묶인 문장들에 있는 말로만 쓴다. 저자(연도) 표기는 그대로 둔다. 되풀이가 없으면 groups 는 빈 배열이다.
+
+[문장]
+${sentences.map((t, i) => `${i}. ${t}`).join("\n")}`,
+    opts
   );
 }
 

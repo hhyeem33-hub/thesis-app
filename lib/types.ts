@@ -216,6 +216,8 @@ export type ThesisDoc = {
   review?: { at: string; issues: number };
   /** AI 집필 ⑦ 교수님 피드백 반영 목록 */
   feedback?: FeedbackItem[];
+  /** 절마다의 보완 목록 (목차 항목 → AI 초안이 남긴 자료 상태·모자란 근거). 출력에는 나오지 않음 */
+  gaps?: Record<string, string[]>;
 };
 
 export type OutlineCritique = {

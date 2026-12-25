@@ -328,6 +328,17 @@ export async function dbSaveDoc(doc: ThesisDoc, version: DocVersion) {
     .from("documents")
     .upsert({ project_id: doc.projectId, user_id: uid, doc: research ? { ...doc, research } : doc, updated_at: doc.updatedAt });
   check(error);
+  await insertVersion(uid, version);
+}
+
+/** 히스토리에만 버전을 남긴다 (지금 원고는 그대로) */
+export async function dbSaveVersionOnly(version: DocVersion) {
+  const uid = await requireWriter();
+  await assertMyProject(uid, version.projectId);
+  await insertVersion(uid, version);
+}
+
+async function insertVersion(uid: string, version: DocVersion) {
   const { error: vErr } = await db().from("document_versions").insert({
     id: version.id,
     user_id: uid,

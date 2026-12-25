@@ -4,7 +4,7 @@ import { guestBlock } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { aiErrorMessage, writeAbstract } from "@/lib/ai";
 import { countChars } from "@/lib/bib";
-import { emptyDoc, getDoc, getVersion, listVersions, saveDocOnly, saveDocWithVersion } from "@/lib/documents";
+import { emptyDoc, getDoc, getVersion, listVersions, saveDocOnly, saveDocWithVersion, saveVersionOnly } from "@/lib/documents";
 import { isMaterialType } from "@/lib/material-type";
 import { getSource, saveSource } from "@/lib/sources";
 import { getProjectResearch } from "@/lib/research";
@@ -46,6 +46,11 @@ async function cleanDoc(d: Omit<ThesisDoc, "updatedAt">): Promise<ThesisDoc | st
   if (plan) out.plan = plan;
   const marks = cleanMarks(d.marks);
   if (marks) out.marks = marks;
+  const gaps = Object.entries(d.gaps ?? {})
+    .slice(0, 200)
+    .map(([k, v]) => [k.slice(0, 200), (Array.isArray(v) ? v : []).slice(0, 60).map((t) => String(t).slice(0, 400))] as const)
+    .filter(([, v]) => v.length);
+  if (gaps.length) out.gaps = Object.fromEntries(gaps);
   if (stored?.outlinePlan) out.outlinePlan = stored.outlinePlan;
   if (stored?.review) out.review = stored.review;
   if (stored?.feedback) out.feedback = stored.feedback;
@@ -100,6 +105,21 @@ export async function saveDocument(input: {
     const { doc: saved, ...version } = await saveDocWithVersion(doc, input.memo || `${countChars(doc.body).toLocaleString()}자 저장`);
     void saved;
     revalidatePath("/write");
+    return { ok: true, version };
+  } catch (e) {
+    return { ok: false, error: message(e) };
+  }
+}
+
+/** 원고는 그대로 두고 히스토리에만 버전을 남긴다 (새 초안을 받기 전에 넣지 않은 예전 초안 보관) */
+export async function keepVersion(input: { doc: Omit<ThesisDoc, "updatedAt">; memo: string }): Promise<Result<{ version: Omit<DocVersion, "doc"> }>> {
+  const blocked = await guestBlock();
+  if (blocked) return blocked;
+  const doc = await cleanDoc(input.doc);
+  if (typeof doc === "string") return { ok: false, error: doc };
+  try {
+    const { doc: saved, ...version } = await saveVersionOnly(doc, input.memo);
+    void saved;
     return { ok: true, version };
   } catch (e) {
     return { ok: false, error: message(e) };

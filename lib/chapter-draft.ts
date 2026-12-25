@@ -1,8 +1,9 @@
-import { basisText, matchTopic, planSection, writeIntro, writePart, type ChapterSourceInput } from "./ai";
+import { basisText, findRepeats, matchTopic, planSection, writeIntro, writePart, type ChapterSourceInput } from "./ai";
 import { countChars, footnoteCitation, newFootnoteId } from "./bib";
+import { citeLabel, dropPages, isAcademic, nameSources } from "./cite-label";
 import { getDoc } from "./documents";
 import { collectionFacts, earlierText, evidenceMode, matchScore, numbersKnown, type EvidenceMode } from "./draft-evidence";
-import { stripMarks, type DraftPart, type PartReply, type PlanPart, type PlanReply } from "./draft-parts";
+import { stripMarks, type DraftPart, type PartReply, type PlanPart, type PlanReply, type TidyReply } from "./draft-parts";
 import { outlineItems, type OutlineItem } from "./outline-plan";
 import { researchBasis } from "./research";
 import { getReviews } from "./reviews";
@@ -18,14 +19,15 @@ import type { Footnote, Source } from "./types";
 const PLAN_SOURCES = 40;
 const PLAN_SOURCES_DESIGN = 12;
 const PLAN_EXCERPT = 500;
-/** 부분 하나를 쓸 때 보여 줄 자료 수와 앞부분 글자 수 */
-const PART_SOURCES = 8;
-const PART_MIN_SOURCES = 4;
+/** 자료가 주된 근거인 절에 배정할 서로 다른 자료 수 (절 전체 / 부분마다 최소·최대) */
+const SECTION_SOURCES = 8;
+const PART_MIN_SOURCES = 3;
+const PART_SOURCES = 5;
 const PART_EXCERPT = 2500;
 /** 부분 하나의 글자 수 */
 const PART_CHARS = 1000;
-/** 앞에서 쓴 글은 뒤쪽 이만큼만 넘김 */
-const BEFORE_CHARS = 5000;
+/** 앞부분은 모두 넘긴다 (장 전체를 쓸 때만 이 길이에서 앞쪽을 자름) */
+const BEFORE_CHARS = 20_000;
 /** 앞 장들의 원고를 근거로 넘길 때의 글자 수 (결론은 전체를 정리하므로 넉넉히) */
 const EARLIER_CHARS: Record<EvidenceMode, number> = { intro: 3000, design: 6000, method: 6000, conclusion: 28_000, literature: 0 };
 const NEED_CHECK = "[보완 필요]";
@@ -46,6 +48,19 @@ function meta(s: Source) {
   const b = s.bib;
   return [b?.authors, b?.year, b?.journal || b?.publisher].filter(Boolean).join(", ") || s.origin || "서지 정보 없음";
 }
+
+/**
+ * 논문 글이 아니라 자료 상태를 설명하는 작업 메모인지 ("S2는 초록만 확인되어 [보완 필요]로 둔다").
+ * AI 가 지시를 어기고 본문에 쓰면 보완 목록으로 옮긴다
+ */
+const MEMO = [
+  /(초록|본문|원문|앞부분|전문)[^.]{0,15}(만|일부)[^.]{0,20}(확인|제공|제시|수록|주어|공개)/,
+  /보완\s*필요\]?\s*(으로|로)\s*(둔|남|표시|처리)/,
+  /(제공된|주어진|배정된|채택)\s*자료[^.]{0,25}(확인되지|확인할 수 없|확인하기 어|알 수 없|판단하기 어)/,
+  /(근거|채택|관련|해당|직접적인)\s*자료(가|는|도)?\s*(부족|없|충분하지|제한적)/,
+  /추가\s*(자료|확인|보완)[^.]{0,15}필요/,
+];
+const isMemo = (t: string) => MEMO.some((re) => re.test(t));
 
 const topicOf = (s: Source) => s.classification?.decision?.finalTopic || s.classification?.topic || "";
 
@@ -84,16 +99,16 @@ const GUIDE: Record<EvidenceMode, string> = {
 - D 는 본 연구의 시각과 연결하는 문장에만 쓴다.`,
 };
 
-/** 채택 자료 전체를 이 절에 맞는 순서로: 이 절로 배정된 것 → 제목·토픽·키워드가 이 절과 맞는 것 → 같은 장 → 관련도 높은 순 */
+/** 채택 자료 전체를 이 절에 맞는 순서로. 배정·제목/토픽/키워드 일치·관련도를 더하고, 학위논문·학술지논문을 신문·보고서보다 앞세운다 */
 function adoptedFor(all: Source[], outline: string[], items: OutlineItem[], item: OutlineItem) {
   const near = (s: Source) => {
     const t = matchTopic(topicOf(s), outline);
-    if (t === item.raw) return 100;
+    if (t === item.raw) return 12;
     return items.some((i) => i.raw === t && i.chapter === item.chapter) ? 3 : 0;
   };
   const rank = new Map<string, number>();
   const list = all.filter(isAdopted);
-  for (const s of list) rank.set(s.id, near(s) + matchScore(item, s) * 2 + (s.classification?.relevance ?? 0));
+  for (const s of list) rank.set(s.id, near(s) + matchScore(item, s) * 2 + (s.classification?.relevance ?? 0) + (isAcademic(s) ? 10 : 0));
   return list.sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0));
 }
 
@@ -108,6 +123,7 @@ async function toInputs(picked: Source[], excerpt: number) {
     const keywords = c?.decision?.finalKeywords?.length ? c.decision.finalKeywords : (c?.keywords ?? []);
     return {
       key,
+      label: citeLabel(s).label,
       title: s.title,
       meta: meta(s),
       summary: c?.summary ?? "",
@@ -119,7 +135,7 @@ async function toInputs(picked: Source[], excerpt: number) {
     };
   });
   const find = (keys: string[]) => [...new Set(keys.map((k) => k.trim().toUpperCase()))].map((k) => byKey.get(k)).filter((s): s is Source => !!s);
-  return { inputs, find };
+  return { inputs, find, byKey: (k: string) => byKey.get(k) };
 }
 
 type CallOpts = { signal?: AbortSignal; noThinking?: boolean };
@@ -130,7 +146,8 @@ export async function planDraft(projectId: string, chapter: string, opts: CallOp
   // 도입은 한두 문단이라 개요가 필요 없음
   if (item.role === "intro")
     return { ok: true, target: item.target, parts: [{ section: "", heading: "", plan: "짧은 도입", sourceIds: [], target: item.target }], costUsd: 0 };
-  const { inputs, find } = await toInputs(adopted.slice(0, mode === "literature" ? PLAN_SOURCES : PLAN_SOURCES_DESIGN), PLAN_EXCERPT);
+  const pool = adopted.slice(0, mode === "literature" ? PLAN_SOURCES : PLAN_SOURCES_DESIGN);
+  const { inputs, find, byKey } = await toInputs(pool, PLAN_EXCERPT);
   const whole = item.role === "chapter";
   const count = Math.min(whole ? 24 : 8, Math.max(2, Math.round(item.target / PART_CHARS)));
   const { draft, usage } = await planSection({
@@ -151,15 +168,39 @@ export async function planDraft(projectId: string, chapter: string, opts: CallOp
   const parts = draft.parts.filter((p) => p.plan.trim()).slice(0, count);
   if (!parts.length) throw new Error("AI가 개요를 비워서 보냈어요.");
   const each = Math.round(item.target / parts.length);
+  // 한 자료는 한 부분에만. AI 가 고른 것부터 넣고, 모자라면 그 부분의 소주제에 맞는 자료로 채운다
+  const taken = new Set<string>();
+  const assigned = parts.map((p) => {
+    const mine = find(p.sources).filter((s) => !taken.has(s.id)).slice(0, PART_SOURCES);
+    mine.forEach((s) => taken.add(s.id));
+    return mine;
+  });
+  if (mode === "literature") {
+    const min = Math.min(PART_SOURCES, Math.max(PART_MIN_SOURCES, Math.ceil(SECTION_SOURCES / parts.length)));
+    for (let round = 1; round <= min; round++)
+      assigned.forEach((mine, i) => {
+        if (mine.length >= round) return;
+        const about = { ...item, title: `${parts[i].section} ${parts[i].heading} ${parts[i].plan}` };
+        // pool 은 이미 이 절에 맞는 순서 → 앞순위일수록 조금 더
+        const next = pool
+          .map((s, k) => ({ s, score: matchScore(about, s) * 2 + (isAcademic(s) ? 6 : 0) - k * 0.5 }))
+          .filter((x) => !taken.has(x.s.id))
+          .sort((a, b) => b.score - a.score)[0]?.s;
+        if (!next) return;
+        mine.push(next);
+        taken.add(next.id);
+      });
+  }
+  const clean = (t: string) => nameSources(t, byKey).text;
   return {
     ok: true,
     target: item.target,
     costUsd: usage.costUsd,
-    parts: parts.map((p) => ({
-      section: whole ? p.section.trim() : "",
-      heading: whole || item.level === 2 ? p.heading.trim() : "",
-      plan: p.plan.trim(),
-      sourceIds: find(p.sources).map((s) => s.id),
+    parts: parts.map((p, i) => ({
+      section: whole ? clean(p.section) : "",
+      heading: whole || item.level === 2 ? clean(p.heading) : "",
+      plan: clean(p.plan),
+      sourceIds: assigned[i].map((s) => s.id),
       target: each,
     })),
   };
@@ -179,62 +220,100 @@ export async function draftPart(
   const before = stripMarks(input.before);
 
   let find: (keys: string[]) => Source[] = () => [];
+  let byKey: (key: string) => Source | undefined = () => undefined;
+  let notes: string[];
   let paragraphs: { sentences: { text: string; sources: string[] }[] }[];
   let costUsd: number;
   const common = { section: chapter, chapter: top, research: basis, guide, earlier, facts, ...opts };
   if (isIntro) {
     const r = await writeIntro({ ...common, sources: [], children: childrenOf(items, index), target: item.target });
     paragraphs = r.draft.paragraphs;
+    notes = r.draft.notes;
     costUsd = r.usage.costUsd;
   } else {
-    // 개요에서 고른 자료를 쓰고, 자료가 주된 근거인 절에서 너무 적으면 앞순위 자료로 채움
+    // 개요에서 이 부분에 배정한 자료만 (부분마다 다름)
     const chosen = adopted.filter((s) => part.sourceIds.includes(s.id)).slice(0, PART_SOURCES);
-    for (const s of adopted) {
-      if (mode !== "literature" || chosen.length >= PART_MIN_SOURCES) break;
-      if (!chosen.includes(s)) chosen.push(s);
-    }
+    const earlierIds = new Set(input.plan.slice(0, input.index).flatMap((p) => p.sourceIds));
+    const told = adopted.filter((s) => earlierIds.has(s.id)).map((s) => citeLabel(s).label);
     const src = await toInputs(chosen, PART_EXCERPT);
     find = src.find;
+    byKey = src.byKey;
     // 앞 부분이 짧거나 길었으면 남은 부분이 나눠서 맞춤
     const left = item.target - countChars(before);
     const target = Math.min(1400, Math.max(600, Math.round(left / (input.plan.length - input.index) / 10) * 10));
-    const r = await writePart({ ...common, sources: src.inputs, plan: input.plan, index: input.index, target, before: before.slice(-BEFORE_CHARS) });
+    const r = await writePart({ ...common, sources: src.inputs, plan: input.plan, index: input.index, target, before: before.slice(-BEFORE_CHARS), told });
     paragraphs = r.draft.paragraphs;
+    notes = r.draft.notes;
     costUsd = r.usage.costUsd;
   }
 
   // 문장마다 근거 자료를 각주로 (자료가 여럿이면 각주도 여럿 → 참고문헌에 모두 들어감)
   const out: DraftPart = { body: "", footnotes: [] as Footnote[], used: [], needCheck: 0 };
+  const list = new Set(notes.map((t) => nameSources(t, byKey).text).filter(Boolean));
   const known = [basisText(basis), earlier, facts, before].join("\n");
   const has: Record<string, boolean> = { D: true, M: !!(earlier || before), F: !!facts };
-  const sentence = (text: string, keys: string[]) => {
-    // 근거가 없는 문장은 모두 [보완 필요] (AI 가 붙인 [확인 필요]도 같은 표시로).
+  const sentence = (raw: string, keys: string[]) => {
+    // 본문에 남은 자료 번호(S1)는 저자(연도)로, 확인할 수 없는 쪽수는 뺀다
+    const named = nameSources(raw, byKey);
+    const marked = /\[(보완|확인) 필요\]/.test(named.text);
+    const text = dropPages(named.text).replace(/\s*\[(보완|확인) 필요\]/g, "").trim();
+    if (!text) return null;
+    if (isMemo(named.text)) {
+      list.add(named.text.replace(/\[((?:보완|확인) 필요)\]/g, "$1"));
+      return null;
+    }
+    const srcs = find([...keys, ...named.keys]);
     // 연구 설계·앞 원고·앱 기록이 근거인 문장은 각주 없이 두되, 그 안에 없는 숫자가 있으면 표시한다.
     // 도입의 안내 문장은 근거 번호가 없어도 되고, 숫자만 확인한다
-    let t = text.trim().replaceAll("[확인 필요]", NEED_CHECK);
-    const srcs = find(keys);
     const inner = isIntro || keys.some((k) => has[k.trim().toUpperCase()]);
-    if (!srcs.length && !t.includes(NEED_CHECK) && !(inner && numbersKnown(t, known))) t = `${t} ${NEED_CHECK}`;
-    if (t.includes(NEED_CHECK)) out.needCheck++;
+    const need = marked || (!srcs.length && !(inner && numbersKnown(text, known)));
+    if (need) list.add(`근거 확인: “${text.length > 70 ? `${text.slice(0, 70)}…` : text}”`);
+    let marks = "";
     for (const s of srcs) {
       const id = newFootnoteId();
       out.footnotes.push({ id, text: footnoteCitation(s), sourceId: s.id });
-      if (!out.used.includes(s.title)) out.used.push(s.title);
-      t += `[^${id}]`;
+      if (!out.used.includes(s.title)) {
+        out.used.push(s.title);
+        const c = citeLabel(s);
+        if (c.missing.length) list.add(`서지 채우기: ${s.title} — ${c.missing.join("·")}`);
+      }
+      marks += `[^${id}]`;
     }
-    return t;
+    return { text, need, marks };
   };
+  if (!paragraphs.some((p) => p.sentences.some((s) => s.text.trim()))) throw new Error("AI가 빈 글을 보냈어요.");
   const text = paragraphs
     .map((p) =>
       p.sentences
-        .filter((s) => s.text.trim())
         .map((s) => sentence(s.text, s.sources))
+        .filter((s) => s !== null)
+        // 근거 없는 문장이 이어지면 표시는 마지막에 한 번만 (문장마다의 내용은 보완 목록에)
+        .map((s, i, all) => `${s.text}${s.need && !all[i + 1]?.need ? ` ${NEED_CHECK}` : ""}${s.marks}`)
         .join(" ")
     )
     .filter(Boolean);
-  if (!text.length) throw new Error("AI가 빈 글을 보냈어요.");
+  if (!text.length) text.push(NEED_CHECK);
+  out.needCheck = text.join("").split(NEED_CHECK).length - 1;
+  out.notes = [...list];
   out.body = [part.section && `## ${part.section}`, part.heading && `### ${part.heading}`, ...text].filter(Boolean).join("\n\n");
   return { ok: true, costUsd, ...out };
+}
+
+/** ③ 절 전체에서 말만 바꿔 되풀이한 문장 찾기 */
+export async function tidyDraft(sentences: string[], opts: CallOpts): Promise<TidyReply> {
+  const { draft, usage } = await findRepeats(sentences, opts);
+  const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < sentences.length;
+  const groups = draft.groups
+    .filter((g) => ok(g.keep))
+    .map((g) => {
+      const drop = g.drop.filter((i) => ok(i) && i !== g.keep);
+      const origin = [g.keep, ...drop].map((i) => sentences[i]).join(" ");
+      const merged = nameSources(g.merged, () => undefined).text;
+      // 합친 문장에 원래 없던 숫자가 있거나 더 길어졌으면 쓰지 않고 먼저 나온 문장을 그대로 둔다
+      return { keep: g.keep, drop, merged: merged && numbersKnown(merged, origin) && merged.length <= origin.length ? merged : "" };
+    })
+    .filter((g) => g.drop.length);
+  return { ok: true, groups, costUsd: usage.costUsd };
 }
 
 /** 도입 제목 바로 아래 단계의 제목들 */
