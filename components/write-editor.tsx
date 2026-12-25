@@ -24,7 +24,7 @@ import { fetchVersion, markDocStage, restoreVersion, saveDocument, tempSaveDocum
 import { AbstractCard } from "@/components/writing-flow";
 import { FeedbackPanel } from "@/components/feedback-panel";
 import { ReviewPanel } from "@/components/review-panel";
-import { ChapterDrafter } from "@/components/chapter-drafter";
+import { ChapterDrafter, type InsertResult, type OkDraft } from "@/components/chapter-drafter";
 import { DocExport } from "@/components/doc-export";
 import type { TemplateInfo } from "@/components/hwpx-export";
 import { Hint } from "@/components/hint";
@@ -53,6 +53,7 @@ import {
 import type { AiDraftRecord, Bib, DocVersion, Footnote, Source, ThesisDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MYEONGJO_CSS, tableCaption } from "@/lib/export-doc";
+import { outlineItems, placeSection, sectionState } from "@/lib/outline-plan";
 import { missingBib } from "@/lib/writing";
 import { parseTable } from "@/lib/table";
 
@@ -175,29 +176,6 @@ function Preview({ doc, references }: { doc: Pick<ThesisDoc, "title" | "body" | 
   );
 }
 
-/**
- * 장 초안을 본문에 합친다 (덮어쓰지 않음).
- * 같은 장 제목(# 장)이 이미 있으면 그 장의 끝(다음 # 장 앞)에 절들을 붙이고,
- * 없으면 목차 순서대로 (뒤에 올 장 중 이미 있는 첫 장 앞에, 없으면 맨 끝에) 장을 통째로 넣는다.
- */
-function mergeChapter(body: string, chapterBody: string, chapter: string, outline: string[]) {
-  const lines = body.split("\n");
-  const at = lines.findIndex((l) => l.trim() === `# ${chapter}`);
-  if (at < 0) {
-    const later = outline.slice(outline.indexOf(chapter) + 1);
-    const next = outline.indexOf(chapter) < 0 ? -1 : lines.findIndex((l) => later.some((c) => l.trim() === `# ${c}`));
-    if (next < 0) return body.trim() ? `${body.replace(/\s+$/, "")}\n\n${chapterBody}` : chapterBody;
-    const head = lines.slice(0, next).join("\n").replace(/\s+$/, "");
-    return `${head ? `${head}\n\n` : ""}${chapterBody}\n\n${lines.slice(next).join("\n")}`;
-  }
-  const sections = chapterBody.split("\n").slice(1).join("\n").trim();
-  let end = lines.findIndex((l, i) => i > at && /^#\s/.test(l));
-  if (end < 0) end = lines.length;
-  const before = lines.slice(0, end).join("\n").replace(/\s+$/, "");
-  const after = lines.slice(end).join("\n");
-  return `${before}\n\n${sections}${after ? `\n\n${after}` : ""}`;
-}
-
 export function WriteEditor({
   initialDoc,
   sources,
@@ -237,6 +215,14 @@ export function WriteEditor({
   const [pending, startTransition] = useTransition();
   const guest = useGuest();
   const area = useRef<HTMLTextAreaElement>(null);
+  // 전체 장 차례로 쓰기는 몇 분씩 걸리므로, 그 사이 고친 글까지 든 가장 새 원고를 여기서 읽는다
+  const latest = useRef(doc);
+  useEffect(() => {
+    latest.current = doc;
+  }, [doc]);
+  /** 히스토리에 마지막으로 남긴 원고 (바꾸기 전 저장을 두 번 하지 않으려고) */
+  const versioned = useRef("");
+  const sectionItems = useMemo(() => outlineItems(outline, doc.plan), [outline, doc.plan]);
 
   const dirty = JSON.stringify(doc) !== savedSnapshot;
   const numbers = useMemo(() => footnoteNumbers(doc.body), [doc.body]);
@@ -389,19 +375,51 @@ export function WriteEditor({
     });
   }
 
-  /** 장별 AI 초안을 본문에 넣고 바로 히스토리에 저장 */
-  async function insertChapter(d: { chapter: string; body: string; footnotes: Footnote[] }) {
-    const next = { ...doc, body: mergeChapter(doc.body, d.body, d.chapter, outline), footnotes: [...doc.footnotes, ...d.footnotes] };
+  /**
+   * AI 초안을 그 절 자리에만 넣고 히스토리에 저장. 다른 절·각주는 건드리지 않는다.
+   * 이미 글이 있으면 replace 일 때만 바꾸고, 바꾸기 전 원고를 먼저 히스토리에 남긴다.
+   */
+  async function insertSection(d: OkDraft, { replace, quiet }: { replace: boolean; quiet?: boolean }): Promise<InsertResult> {
+    const index = sectionItems.findIndex((i) => i.raw === d.chapter);
+    if (index < 0) {
+      toast.error("목차에서 이 절을 찾지 못했어요. 화면을 새로고침해 주세요.");
+      return "failed";
+    }
+    const before = latest.current;
+    const old = sectionState(before.body, sectionItems, index);
+    if (old.chars > 0) {
+      if (!replace) return "has-text";
+      if (versioned.current !== JSON.stringify(before)) {
+        const kept = await saveDocument({ doc: before, memo: `바꾸기 전 자동 저장: ${d.chapter}`.slice(0, 100) });
+        if (!kept.ok) {
+          toast.error("바꾸기 전 원고를 저장하지 못해서 바꾸지 않았어요", { description: kept.error });
+          return "failed";
+        }
+        setVersions((v) => [kept.version, ...v]);
+      }
+    }
+    const put = (cur: ThesisDoc): ThesisDoc => ({
+      ...cur,
+      body: placeSection(cur.body, sectionItems, index, d.body),
+      // 예전 각주는 지우지 않고 그대로 둔다 (본문에서 안 쓰는 각주로 남음)
+      footnotes: [...cur.footnotes, ...d.footnotes.filter((f) => !cur.footnotes.some((x) => x.id === f.id))],
+    });
+    // 저장하는 동안 고친 글도 잃지 않게, 지금 원고(latest)에 넣어 저장하고 화면에도 같은 방식으로 넣는다
+    const base = latest.current;
+    const next = put(base);
     const r = await saveDocument({ doc: next, memo: `AI 초안 넣음: ${d.chapter}`.slice(0, 100) });
     if (!r.ok) {
-      toast.error("본문에 넣지 못했어요", { description: r.error });
-      return false;
+      toast.error("원고에 넣지 못했어요", { description: r.error });
+      return "failed";
     }
-    setDoc(next);
-    setSavedSnapshot(JSON.stringify(next));
+    const shown = latest.current === base ? next : put(latest.current);
+    latest.current = shown;
+    setDoc(shown);
+    versioned.current = JSON.stringify(next);
+    setSavedSnapshot(versioned.current);
     setVersions((v) => [r.version, ...v]);
-    toast.success(`‘${d.chapter}’ 초안을 본문에 넣고 저장했어요`, { description: "히스토리에 버전으로 남았어요. 각주·참고문헌도 함께 정리돼요." });
-    return true;
+    if (!quiet) toast.success(`‘${d.chapter}’ 자리에 넣고 저장했어요`, { description: "히스토리에 버전으로 남았어요. 각주·참고문헌도 함께 정리돼요." });
+    return "done";
   }
 
   /** 임시저장: 히스토리에 남기지 않고 원고만 보관 */
@@ -781,14 +799,15 @@ export function WriteEditor({
             </div>
           )}
 
-          {tab === "drafts" && (
-            <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto">
+          {/* 다른 탭을 눌러도 ‘차례로 쓰기’가 멈추지 않게 숨기기만 함 */}
+            <div className={cn("flex max-h-[70vh] flex-col gap-2 overflow-y-auto", tab !== "drafts" && "hidden")}>
               <ChapterDrafter
                 projectId={doc.projectId}
-                outline={outline}
+                items={sectionItems}
+                body={doc.body}
                 adoptedCount={adoptedCount}
                 disabled={guest}
-                onInsert={insertChapter}
+                onInsert={insertSection}
                 renderPreview={(d) => (
                   <Preview
                     doc={{ title: doc.title, body: d.body, footnotes: d.footnotes }}
@@ -833,7 +852,6 @@ export function WriteEditor({
                 </div>
               ))}
             </div>
-          )}
 
           </>
           )}
