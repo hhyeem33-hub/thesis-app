@@ -98,7 +98,7 @@ export function aiErrorMessage(e: unknown): string {
     return "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.";
   if (e instanceof Anthropic.BadRequestError)
     return `요청을 처리하지 못했어요. (크레딧 잔액이 부족하면 이 오류가 날 수 있어요) ${e.message}`;
-  if (isTimeout(e)) return "시간이 너무 오래 걸려 멈췄어요. 원고는 그대로예요 — ‘다시 시도’를 눌러 주세요.";
+  if (isTimeout(e)) return "시간이 너무 오래 걸려 멈췄어요.";
   if (e instanceof Anthropic.APIConnectionError)
     return "Claude 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.";
   if (e instanceof Anthropic.APIError) return `Claude API 오류 (${e.status}): ${e.message}`;
@@ -338,30 +338,7 @@ ${content || "(내용 없음)"}`,
 /** Claude Haiku 5.5 가격 (100K 토큰 이하 요청, 1M 토큰당 달러) */
 const HAIKU_PRICE = { input: 0.1, output: 0.5 };
 
-const ChapterSchema = z.object({
-  enough: z.boolean().describe("이 장을 쓸 근거가 아래 채택 자료에 충분하면 true, 거의 없으면 false"),
-  reason: z.string().describe("enough 가 false 면 무엇이 부족한지 한 문장, true 면 빈 문자열"),
-  sections: z
-    .array(
-      z.object({
-        title: z.string().describe("절 제목 (번호 없이)"),
-        paragraphs: z.array(
-          z.object({
-            heading: z.string().describe("이 문단부터 새 목(目)이 시작되면 그 목 제목(번호 없이), 아니면 빈 문자열"),
-            sentences: z.array(
-              z.object({
-                text: z.string().describe("한 문장 (학위논문 문어체 ~이다/~한다)"),
-                sources: z.array(z.string()).describe("이 문장의 근거가 된 자료 번호들 (예: S3). 근거 자료가 없으면 빈 배열"),
-              })
-            ),
-          })
-        ),
-      })
-    )
-    .describe("절 목록 (개수는 [글 종류] 지시를 따름)"),
-});
-
-const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위논문 한 장(章)의 초안을 쓰는 연구 보조자다.
+const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위논문 초안을 절 단위로, 여러 부분으로 나눠 쓰는 연구 보조자다.
 연구자가 '채택'한 자료만 근거로 쓴다. 자료 밖의 지식으로 내용을 채우지 않는다.
 
 [근거]
@@ -371,13 +348,11 @@ const CHAPTER_SYSTEM = `너는 한국외국어대학교 대학원생의 학위�
 - 근거 자료가 없는 문장은 sources 를 비워 둔다 (앱이 그 문장 끝에 "[보완 필요]"를 붙인다). 근거 없는 문장은 최소로 쓴다.
 - 자료 내용이 확실하지 않거나 앞부분만 있어서 판단이 어려운 곳은 문장 끝에 "[보완 필요]"를 붙인다.
 - "~할 것이다", "~하고자 한다" 같은 계획형 문장은 쓰지 않는다 (서론의 연구 목적 한 문장만 예외).
-- 이 장과 관련된 채택 자료가 거의 없으면 억지로 쓰지 말고 enough=false 로 답하고 sections 는 빈 배열로 둔다.
 
 [문체·구성]
 - 학위논문 문어체: "~이다", "~한다", "~하였다". 존댓말·구어체·"저는" 금지. 1인칭은 "본 연구", "연구자".
-- 절·목 개수와 문단 수는 [글 종류] 지시를 따른다. 절·목 제목에는 번호를 붙이지 않는다 (양식이 1.1. / 1.1.1 번호를 붙인다).
-- 문단마다 3~5문장의 초안 분량.
-- 다른 장에서 다룰 내용은 짧게만 언급한다.
+- 제목에는 번호를 붙이지 않는다 (양식이 1.1. / 1.1.1 번호를 붙인다).
+- 다른 절에서 다룰 내용은 쓰지 않는다.
 - [나의 관점]이 주어지면 논지·해석·강조점을 그 관점에 맞춘다 (근거는 여전히 채택 자료뿐).`;
 
 export type ChapterSourceInput = { key: string; title: string; meta: string; summary: string; excerpt: string; topic: string; analysis?: string };
@@ -406,25 +381,32 @@ ${s.excerpt || "(본문 없음)"}`
     .join("\n\n---\n\n");
 
 /**
- * 초안 받기 (장·절 공용). 긴 답은 한 번에 기다리면 SDK 가 막으므로("Streaming is required…")
- * 스트리밍으로 받아 마지막에 완성된 답을 쓴다.
+ * 개요·부분 하나 받기 (스트리밍으로 받아 마지막에 완성된 답을 씀).
+ * 이 모델은 ‘생각’도 max_tokens 에 들어가서, 긴 글을 한 번에 쓰면 본문이 끊긴다
+ * → 짧게 나눠 쓰고 effort 는 낮게. 그래도 길이에 걸려 다시 할 때는 생각을 끈다(noThinking).
  */
-async function streamDraft<S extends z.ZodType>(schema: S, content: string, maxTokens: number, signal?: AbortSignal) {
+async function streamDraft<S extends z.ZodType>(schema: S, content: string, opts: { signal?: AbortSignal; noThinking?: boolean }) {
   const client = await getClient();
   const response = await client.messages
     .stream(
       {
         model: AI_MODEL,
-        max_tokens: maxTokens,
-        output_config: { effort: "medium", format: zodOutputFormat(schema) },
+        max_tokens: PART_TOKENS,
+        ...(opts.noThinking ? { thinking: { type: "disabled" as const } } : {}),
+        output_config: { effort: "low", format: zodOutputFormat(schema) },
         system: CHAPTER_SYSTEM,
         messages: [{ role: "user", content }],
       },
-      { signal }
+      { signal: opts.signal }
     )
-    .finalMessage();
+    .finalMessage()
+    .catch((e: unknown) => {
+      // 답이 길이 제한에 걸리면 SDK 가 반쯤 온 JSON 을 읽다가 영어 오류를 낸다
+      if (e instanceof Error && e.message.includes("parse structured output")) throw new Error("이 부분이 길이 제한에 걸려 끊겼어요.");
+      throw e;
+    });
   if (response.stop_reason === "refusal") throw new Error("AI가 이 부분은 쓰지 않겠다고 했어요.");
-  if (response.stop_reason === "max_tokens") throw new Error("초안이 너무 길어져 중간에 끊겼어요. 다시 시도해 주세요.");
+  if (response.stop_reason === "max_tokens") throw new Error("이 부분이 길이 제한에 걸려 끊겼어요.");
   if (!response.parsed_output) throw new Error("AI 답변을 읽지 못했어요. 다시 시도해 주세요.");
   const u = response.usage;
   const inputTokens = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
@@ -438,100 +420,117 @@ async function streamDraft<S extends z.ZodType>(schema: S, content: string, maxT
   };
 }
 
-/** 답의 최대 길이: 글자마다 토큰 + 문장별 근거 표시(JSON) + 생각할 여유 */
-const draftTokens = (target: number) => Math.min(64_000, Math.max(8_000, target * 4));
+/** 부분 하나(1,000자 안팎)의 답 길이 한도: 글 + 문장별 근거 표시 + 짧은 생각 */
+const PART_TOKENS = 8000;
 const n = (v: number) => v.toLocaleString("ko-KR");
 
-/** 장 전체 (목차에 그 장의 절이 따로 없을 때) */
-export async function writeChapter(input: {
+type DraftInput = {
+  /** 목차에 적힌 그대로 (예: 1.2. 연구 목적 및 연구 문제) */
+  section: string;
   chapter: string;
   research: ResearchBasis;
   sources: ChapterSourceInput[];
-  /** 글 종류 (DocKind) — 절·목 수와 분량 */
-  kind?: string;
-  /** 목표 글자 수 */
-  target: number;
   signal?: AbortSignal;
-}) {
-  const kind = input.kind && KIND_GUIDE[input.kind] ? input.kind : "journal";
+  noThinking?: boolean;
+};
+
+const draftHead = (i: DraftInput) => `[연구 설정]
+${basisText(i.research)}
+
+${perspectiveBlock(i.research.perspective)}`;
+
+const PlanSchema = z.object({
+  enough: z.boolean().describe("쓸 근거가 채택 자료에 있으면 true, 거의 없으면 false"),
+  reason: z.string().describe("enough 가 false 면 무엇이 부족한지 한 문장, true 면 빈 문자열"),
+  parts: z.array(
+    z.object({
+      section: z.string().describe("이 부분부터 새 절이 시작되면 절 제목(번호 없이), 아니면 빈 문자열"),
+      heading: z.string().describe("이 부분의 소제목(번호 없이), 소제목이 필요 없으면 빈 문자열"),
+      plan: z.string().describe("이 부분에서 쓸 내용 1~2문장"),
+      sources: z.array(z.string()).describe("이 부분의 근거로 쓸 자료 번호 2~6개 (예: S3)"),
+    })
+  ),
+});
+
+/** ① 짧은 개요: 절을 count 개 부분으로 나눈 계획 */
+export async function planSection(input: DraftInput & { count: number; target: number; whole: boolean; allowHeadings: boolean; kind?: string }) {
   return streamDraft(
-    ChapterSchema,
-    `[연구 설정]
-${basisText(input.research)}
+    PlanSchema,
+    `${draftHead(input)}
 
-${perspectiveBlock(input.research.perspective)}
-
-[글 종류]
-${KIND_GUIDE[kind]}
-
-[이번에 쓸 장]
-${input.chapter}
-
-[분량]
-이 장 전체에서 공백 포함 약 ${n(input.target)}자. 분량을 채우려고 근거 없는 내용을 지어내지 않는다.
+[할 일]
+${input.whole ? `‘${input.section}’ 장 전체` : `‘${input.chapter}’ 장의 ‘${input.section}’ 절`}를 쓰기 위한 짧은 개요를 만든다. 본문은 아직 쓰지 않는다.
+- 정확히 ${input.count}개 부분으로 나눈다. 부분마다 약 ${n(Math.round(input.target / input.count))}자를 쓸 것이다.
+- 부분끼리 내용이 겹치지 않고 앞에서 뒤로 자연스럽게 이어지게 한다. 목차의 다른 절에서 다룰 내용은 넣지 않는다.
+- ${input.whole ? `첫 부분과 새 절이 시작되는 부분에 section(절 제목)을 적는다. ${KIND_GUIDE[input.kind ?? ""] ?? KIND_GUIDE.journal}` : "section 은 모두 빈 문자열로 둔다."}
+- ${input.allowHeadings ? "내용이 뚜렷이 나뉠 때만 heading(소제목)을 단다. 달면 첫 부분부터 단다." : "heading 은 모두 빈 문자열로 둔다."}
+- 이 부분과 관련된 채택 자료가 거의 없으면 enough=false, parts 는 빈 배열로 답한다.
 
 [연구자가 채택한 자료 ${input.sources.length}개]
 ${sourceList(input.sources)}`,
-    draftTokens(input.target),
-    input.signal
+    input
   );
 }
 
-const SectionSchema = z.object({
-  enough: z.boolean().describe("이 절을 쓸 근거가 채택 자료에 있으면 true, 거의 없으면 false (도입이면 항상 true)"),
-  reason: z.string().describe("enough 가 false 면 무엇이 부족한지 한 문장, true 면 빈 문자열"),
-  paragraphs: ChapterSchema.shape.sections.element.shape.paragraphs.describe("이 절의 문단들 (절 제목은 쓰지 않음)"),
+const PartSchema = z.object({
+  paragraphs: z
+    .array(
+      z.object({
+        sentences: z.array(
+          z.object({
+            text: z.string().describe("한 문장 (학위논문 문어체 ~이다/~한다)"),
+            sources: z.array(z.string()).describe("이 문장의 근거가 된 자료 번호들 (예: S3). 근거 자료가 없으면 빈 배열"),
+          })
+        ),
+      })
+    )
+    .describe("이 부분의 문단들 (제목은 쓰지 않음)"),
 });
 
-/** 절 하나 (또는 제목 줄의 짧은 도입). already 가 있으면 그 뒤에 이어질 문단만 더 쓴다 */
-export async function writeSection(input: {
-  /** 목차에 적힌 그대로 (예: 2.1. 웰니스와 웰니스 소비의 개념) */
-  section: string;
-  chapter: string;
-  role: "intro" | "section";
-  /** 이 제목 아래의 절·목 (도입일 때) */
-  children: string[];
-  /** 절 안을 목으로 나눠도 되는지 */
-  allowHeadings: boolean;
-  research: ResearchBasis;
-  sources: ChapterSourceInput[];
-  target: number;
-  already?: string;
-  signal?: AbortSignal;
-}) {
-  const paras = Math.max(2, Math.round(input.target / 350));
-  const task =
-    input.role === "intro"
-      ? `‘${input.section}’ 제목 바로 아래에 놓일 짧은 도입만 쓴다. 문단 1~2개, 모두 합쳐 공백 포함 200~${n(input.target)}자.
+/** ② 개요의 한 부분만 쓰기. before = 앞에서 이미 쓴 글 */
+export async function writePart(
+  input: DraftInput & { plan: { section: string; heading: string; plan: string }[]; index: number; target: number; before: string }
+) {
+  const name = (p: { section: string; heading: string; plan: string }) => [p.section, p.heading, p.plan].filter(Boolean).join(" — ");
+  return streamDraft(
+    PartSchema,
+    `${draftHead(input)}
+
+[이 절]
+‘${input.chapter}’ 장의 ‘${input.section}’
+
+[이 절의 개요]
+${input.plan.map((p, i) => `${i + 1}. ${name(p)}${i === input.index ? "  ← 이번에 쓸 부분" : ""}`).join("\n")}
+
+[앞에서 이미 쓴 글]
+${input.before || "(없음 — 절의 첫머리)"}
+
+[할 일]
+개요의 ${input.index + 1}번 부분만 쓴다.
+- 분량: 공백 포함 약 ${n(input.target)}자. 문단 2~3개, 문단마다 4~6문장. 요약하듯 짧게 끝내지 않고, ${n(Math.round(input.target * 1.3))}자를 넘기지 않는다.
+- 앞에서 쓴 글에 자연스럽게 이어 쓴다. 이미 쓴 내용을 되풀이하지 않고, 뒤 부분에서 다룰 내용을 미리 쓰지 않는다.
+- 채택 자료의 개념·논의·결과를 풀어 쓰고, 자료끼리 비교하고, 연구 주제와 연결해 해석한다. 근거 없는 내용을 지어내서 채우지 않는다.
+- 제목·소제목은 쓰지 않는다 (앱이 붙인다).
+
+[연구자가 채택한 자료 ${input.sources.length}개]
+${sourceList(input.sources)}`,
+    input
+  );
+}
+
+/** 아래에 절·목이 있는 제목 줄의 짧은 도입 (자료 없이 안내만) */
+export async function writeIntro(input: DraftInput & { children: string[]; target: number }) {
+  return streamDraft(
+    PartSchema,
+    `${draftHead(input)}
+
+[할 일]
+‘${input.section}’ 제목 바로 아래에 놓일 짧은 도입만 쓴다. 문단 1~2개, 모두 합쳐 공백 포함 200~${n(input.target)}자.
 이 아래에 이어질 내용: ${input.children.join(" / ")}
 - 이 부분이 무엇을 왜 다루는지와 아래 내용의 흐름만 안내한다. 아래 절의 내용을 미리 자세히 쓰지 않는다.
-- 수치·연구 결과·인용은 쓰지 않는다. heading 은 모두 빈 문자열, enough 는 true.
-- 이 도입에서는 “본 장에서는 …을 살펴본다” 같은 안내 문장을 써도 된다.`
-      : `‘${input.chapter}’ 장의 ‘${input.section}’ 절 하나만 쓴다. 절 제목은 쓰지 않는다. 목차의 다른 절에서 다룰 내용은 쓰지 않는다.
-- 분량: 공백 포함 약 ${n(input.target)}자 (${n(Math.round(input.target * 0.9))}~${n(Math.round(input.target * 1.15))}자). 문단 ${paras}개 안팎, 문단마다 4~6문장. 실제 논문 본문으로 쓸 분량이므로 요약하듯 짧게 끝내지 않는다.
-- 분량은 채택 자료의 개념 정의·논의·결과를 자세히 풀어 쓰고, 자료끼리 비교하고, 연구 주제와 연결해 해석하면서 채운다. 같은 말을 되풀이하거나 근거 없는 내용을 지어내서 채우지 않는다. 자료가 모자라면 짧게 끝낸다.
-- ${input.allowHeadings ? "절이 길면 문단 heading 으로 목 2~4개로 나눈다 (목 제목에 번호를 붙이지 않는다)." : "heading 은 모두 빈 문자열로 둔다."}`;
-  return streamDraft(
-    SectionSchema,
-    `[연구 설정]
-${basisText(input.research)}
-
-${perspectiveBlock(input.research.perspective)}
-
-[이번에 쓸 부분 — 앞의 ‘한 장’ 구성 지시보다 이 지시를 먼저 따른다]
-${task}
-${
-  input.already
-    ? `
-[이미 쓴 부분 — 이 뒤에 이어질 문단만 새로 쓴다. 아래 내용을 되풀이하거나 다시 쓰지 않는다. 더 쓸 근거가 없으면 enough=false]
-${input.already}
-`
-    : ""
-}
-[연구자가 채택한 자료 ${input.sources.length}개]
-${sourceList(input.sources) || "(도입이라 자료를 보내지 않음)"}`,
-    draftTokens(input.target),
-    input.signal
+- 수치·연구 결과·인용은 쓰지 않는다. sources 는 모두 빈 배열로 둔다.
+- 이 도입에서는 “본 장에서는 …을 살펴본다” 같은 안내 문장을 써도 된다.`,
+    input
   );
 }
 

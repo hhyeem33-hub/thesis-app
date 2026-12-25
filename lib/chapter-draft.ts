@@ -1,45 +1,29 @@
-import { matchTopic, writeChapter, writeSection, type ChapterSourceInput } from "./ai";
+import { matchTopic, planSection, writeIntro, writePart, type ChapterSourceInput } from "./ai";
 import { countChars, footnoteCitation, newFootnoteId } from "./bib";
-import { researchBasis } from "./research";
 import { getDoc } from "./documents";
-import { outlineItems } from "./outline-plan";
+import { stripMarks, type DraftPart, type PartReply, type PlanPart, type PlanReply } from "./draft-parts";
+import { outlineItems, type OutlineItem } from "./outline-plan";
+import { researchBasis } from "./research";
 import { getSourceContents, getSources } from "./sources";
 import type { Footnote, Source } from "./types";
 
-// 장별 AI 초안: 연구자가 '채택'한 자료만 근거로, 문장마다 근거 자료를 각주([^id])로 단다.
+// 절별 AI 초안: 연구자가 '채택'한 자료만 근거로, 문장마다 근거 자료를 각주([^id])로 단다.
 // 각주의 sourceId 덕분에 본문에 넣으면 참고문헌에도 자동으로 들어간다.
+// 한 번에 다 쓰지 않고 개요(planDraft) → 부분 하나씩(draftPart)으로 나눠 부른다. 순서는 화면(chapter-drafter)이 맡는다.
 
-/** 한 장에 보낼 채택 자료 수와 자료마다 보낼 글자 수 (비용·정확도 균형) */
-const MAX_SOURCES = 24;
-/** 학위논문의 이론적 배경·선행연구 장은 자료를 더 많이 (최대 40개) */
-const MAX_SOURCES_REVIEW = 40;
-const EXCERPT_CHARS = 1500;
-/** 절 하나를 길게 쓸 때는 자료 수를 줄이고 자료마다 더 많이 읽힌다 */
-const SECTION_SOURCES = 20;
-const SECTION_EXCERPT = 2500;
-/** 목표의 이 비율보다 짧으면 한 번 이어 쓰기 */
-const SHORT = 0.75;
+/** 개요를 짤 때 보여 줄 자료 수 (학위논문의 이론·선행 부분은 더 많이) · 자료마다 앞부분 글자 수 */
+const PLAN_SOURCES = 24;
+const PLAN_SOURCES_REVIEW = 40;
+const PLAN_EXCERPT = 500;
+/** 부분 하나를 쓸 때 보여 줄 자료 수와 앞부분 글자 수 */
+const PART_SOURCES = 8;
+const PART_MIN_SOURCES = 4;
+const PART_EXCERPT = 2500;
+/** 부분 하나의 글자 수 */
+const PART_CHARS = 1000;
+/** 앞에서 쓴 글은 뒤쪽 이만큼만 넘김 */
+const BEFORE_CHARS = 5000;
 const NEED_CHECK = "[보완 필요]";
-
-export type ChapterDraft =
-  | {
-      ok: true;
-      chapter: string;
-      /** 제목 없이 그 자리에 들어갈 글: 문단 (+ ### 목, 장 전체면 ## 절). 각주 표시 [^id] 포함 */
-      body: string;
-      footnotes: Footnote[];
-      /** 목표 글자 수 / 받은 글자 수 */
-      target: number;
-      chars: number;
-      /** 실제로 각주에 쓴 자료 제목 */
-      used: string[];
-      /** [확인 필요] 표시 수 */
-      needCheck: number;
-      costUsd: number;
-      tokens: { input: number; output: number };
-    }
-  | { ok: false; chapter: string; insufficient: true; reason: string; costUsd: number }
-  | { ok: false; chapter: string; insufficient?: false; error: string; timeout?: boolean };
 
 const isAdopted = (s: Source) => s.classification?.decision?.status === "adopted";
 
@@ -58,149 +42,173 @@ function meta(s: Source) {
   return [b?.authors, b?.year, b?.journal || b?.publisher].filter(Boolean).join(", ") || s.origin || "서지 정보 없음";
 }
 
-type Para = { heading: string; sentences: { text: string; sources: string[] }[] };
+const topicOf = (s: Source) => s.classification?.decision?.finalTopic || s.classification?.topic || "";
 
-/** 목차의 한 항목(장·절·목) 초안. chapter = 목차에 적힌 그대로 */
-export async function draftChapter(projectId: string, chapter: string, signal?: AbortSignal): Promise<ChapterDraft> {
-  const started = Date.now();
-  const basis = await researchBasis(projectId);
+async function load(projectId: string, chapter: string) {
+  const [basis, doc] = await Promise.all([researchBasis(projectId), getDoc(projectId).catch(() => null)]);
   const outline = basis.outline.map((o) => o.trim()).filter(Boolean);
-  const plan = (await getDoc(projectId).catch(() => null))?.plan;
-  const items = outlineItems(outline, plan);
+  const items = outlineItems(outline, doc?.plan);
   const index = items.findIndex((i) => i.raw === chapter);
+  if (index < 0) throw new Error("연구 설정의 목차에서 이 항목을 찾지 못했어요. 화면을 새로고침해 주세요.");
   const item = items[index];
-  if (!item) return { ok: false, chapter, error: "연구 설정의 목차에서 이 항목을 찾지 못했어요. 화면을 새로고침해 주세요." };
-  const kind = plan?.kind;
-  const isIntro = item.role === "intro";
+  const top = items.find((i) => i.chapter === item.chapter)?.raw ?? chapter;
+  return { basis, outline, items, index, item, top, kind: doc?.plan?.kind };
+}
 
+/** 채택 자료: 이 절로 배정된 것 → 같은 장의 다른 절 → 나머지, 그 안에서 관련도 높은 순 */
+async function adoptedFor(outline: string[], items: OutlineItem[], item: OutlineItem) {
+  const near = (s: Source) => {
+    const t = matchTopic(topicOf(s), outline);
+    if (t === item.raw) return 2;
+    return items.some((i) => i.raw === t && i.chapter === item.chapter) ? 1 : 0;
+  };
+  const rank = new Map<string, number>();
+  const list = (await getSources()).filter(isAdopted);
+  for (const s of list) rank.set(s.id, near(s) * 10 + (s.classification?.relevance ?? 0));
+  return list.sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0));
+}
+
+/** AI 에 보낼 모양으로 (본문은 고른 자료만 읽음 — 목록에는 본문이 없음) */
+async function toInputs(picked: Source[], excerpt: number) {
+  const contents = await getSourceContents(picked.map((s) => s.id));
   const byKey = new Map<string, Source>();
-  let inputs: ChapterSourceInput[] = [];
-  // 도입은 안내 문단이라 자료가 필요 없음
-  if (!isIntro) {
-    const adopted = (await getSources()).filter(isAdopted);
-    if (!adopted.length)
-      return { ok: false, chapter, insufficient: true, reason: "채택한 자료가 하나도 없어요. 자료 관리에서 자료를 ‘채택’해 주세요.", costUsd: 0 };
-    // 이 절로 배정된 자료 → 같은 장의 다른 절로 배정된 자료 → 나머지, 그 안에서 관련도 높은 순
-    const topicOf = (s: Source) => s.classification?.decision?.finalTopic || s.classification?.topic || "";
-    const near = (s: Source) => {
-      const t = matchTopic(topicOf(s), outline);
-      if (t === chapter) return 2;
-      return items.some((i) => i.raw === t && i.chapter === item.chapter) ? 1 : 0;
+  const inputs = picked.map((s, i): ChapterSourceInput => {
+    const key = `S${i + 1}`;
+    byKey.set(key, s);
+    const c = s.classification;
+    const keywords = c?.decision?.finalKeywords?.length ? c.decision.finalKeywords : (c?.keywords ?? []);
+    return {
+      key,
+      title: s.title,
+      meta: meta(s),
+      summary: c?.summary ?? "",
+      excerpt: (contents.get(s.id) ?? "").slice(0, excerpt),
+      topic: topicOf(s),
+      analysis: [keywords.length ? `키워드 ${keywords.join(", ")}` : "", c?.reason ? `관련 이유 ${c.reason}` : "", c?.decision?.note ? `연구자 메모 ${c.decision.note}` : ""]
+        .filter(Boolean)
+        .join(" / "),
     };
-    const review = (kind === "thesis" || kind === "doctor") && /이론|선행|배경|문헌/.test(chapter);
-    const [count, excerpt] = review ? [MAX_SOURCES_REVIEW, EXCERPT_CHARS] : item.role === "section" ? [SECTION_SOURCES, SECTION_EXCERPT] : [MAX_SOURCES, EXCERPT_CHARS];
-    const picked = [...adopted]
-      .sort((a, b) => near(b) - near(a) || (b.classification?.relevance ?? 0) - (a.classification?.relevance ?? 0))
-      .slice(0, count);
-    // 본문은 고른 자료만 읽는다 (목록에는 본문이 없음)
-    const contents = await getSourceContents(picked.map((s) => s.id));
-    inputs = picked.map((s, i) => {
-      const key = `S${i + 1}`;
-      byKey.set(key, s);
-      const c = s.classification;
-      const keywords = c?.decision?.finalKeywords?.length ? c.decision.finalKeywords : (c?.keywords ?? []);
-      return {
-        key,
-        title: s.title,
-        meta: meta(s),
-        summary: c?.summary ?? "",
-        excerpt: (contents.get(s.id) ?? "").slice(0, excerpt),
-        topic: topicOf(s),
-        analysis: [keywords.length ? `키워드 ${keywords.join(", ")}` : "", c?.reason ? `관련 이유 ${c.reason}` : "", c?.decision?.note ? `연구자 메모 ${c.decision.note}` : ""]
-          .filter(Boolean)
-          .join(" / "),
-      };
-    });
+  });
+  const find = (keys: string[]) => [...new Set(keys.map((k) => k.trim().toUpperCase()))].map((k) => byKey.get(k)).filter((s): s is Source => !!s);
+  return { inputs, find };
+}
+
+type CallOpts = { signal?: AbortSignal; noThinking?: boolean };
+
+/** ① 개요 받기. chapter = 목차에 적힌 그대로 */
+export async function planDraft(projectId: string, chapter: string, opts: CallOpts): Promise<PlanReply> {
+  const { basis, outline, items, item, top, kind } = await load(projectId, chapter);
+  // 도입은 한두 문단이라 개요가 필요 없음
+  if (item.role === "intro")
+    return { ok: true, target: item.target, parts: [{ section: "", heading: "", plan: "짧은 도입", sourceIds: [], target: item.target }], costUsd: 0 };
+  const adopted = await adoptedFor(outline, items, item);
+  if (!adopted.length)
+    return { ok: false, chapter, insufficient: true, reason: "채택한 자료가 하나도 없어요. 자료 관리에서 자료를 ‘채택’해 주세요.", costUsd: 0 };
+  const review = (kind === "thesis" || kind === "doctor") && /이론|선행|배경|문헌/.test(chapter);
+  const { inputs, find } = await toInputs(adopted.slice(0, review ? PLAN_SOURCES_REVIEW : PLAN_SOURCES), PLAN_EXCERPT);
+  const whole = item.role === "chapter";
+  const count = Math.min(whole ? 24 : 8, Math.max(2, Math.round(item.target / PART_CHARS)));
+  const { draft, usage } = await planSection({
+    section: chapter,
+    chapter: top,
+    research: basis,
+    sources: inputs,
+    count,
+    target: item.target,
+    whole,
+    allowHeadings: whole || item.level === 2,
+    kind,
+    ...opts,
+  });
+  const parts = draft.parts.filter((p) => p.plan.trim()).slice(0, count);
+  if (!draft.enough || !parts.length)
+    return { ok: false, chapter, insufficient: true, reason: draft.reason.trim() || "이 부분과 관련된 채택 자료가 부족해요.", costUsd: usage.costUsd };
+  const each = Math.round(item.target / parts.length);
+  return {
+    ok: true,
+    target: item.target,
+    costUsd: usage.costUsd,
+    parts: parts.map((p) => ({
+      section: whole ? p.section.trim() : "",
+      heading: whole || item.level === 2 ? p.heading.trim() : "",
+      plan: p.plan.trim(),
+      sourceIds: find(p.sources).map((s) => s.id),
+      target: each,
+    })),
+  };
+}
+
+/** ② 개요의 한 부분 쓰기. before = 앞 부분들의 글 */
+export async function draftPart(
+  projectId: string,
+  chapter: string,
+  input: { plan: PlanPart[]; index: number; before: string },
+  opts: CallOpts
+): Promise<PartReply> {
+  const { basis, outline, items, index, item, top } = await load(projectId, chapter);
+  const part = input.plan[input.index];
+  if (!part) throw new Error("개요에서 이 부분을 찾지 못했어요. 처음부터 다시 받아 주세요.");
+  const isIntro = item.role === "intro";
+  const before = stripMarks(input.before);
+
+  let find: (keys: string[]) => Source[] = () => [];
+  let paragraphs: { sentences: { text: string; sources: string[] }[] }[];
+  let costUsd: number;
+  const common = { section: chapter, chapter: top, research: basis, ...opts };
+  if (isIntro) {
+    const r = await writeIntro({ ...common, sources: [], children: childrenOf(items, index), target: item.target });
+    paragraphs = r.draft.paragraphs;
+    costUsd = r.usage.costUsd;
+  } else {
+    const adopted = await adoptedFor(outline, items, item);
+    // 개요에서 고른 자료를 쓰고, 너무 적으면 이 절의 앞순위 자료로 채움
+    const chosen = adopted.filter((s) => part.sourceIds.includes(s.id)).slice(0, PART_SOURCES);
+    for (const s of adopted) {
+      if (chosen.length >= PART_MIN_SOURCES) break;
+      if (!chosen.includes(s)) chosen.push(s);
+    }
+    const src = await toInputs(chosen, PART_EXCERPT);
+    find = src.find;
+    // 앞 부분이 짧거나 길었으면 남은 부분이 나눠서 맞춤
+    const left = item.target - countChars(before);
+    const target = Math.min(1400, Math.max(600, Math.round(left / (input.plan.length - input.index) / 10) * 10));
+    const r = await writePart({ ...common, sources: src.inputs, plan: input.plan, index: input.index, target, before: before.slice(-BEFORE_CHARS) });
+    paragraphs = r.draft.paragraphs;
+    costUsd = r.usage.costUsd;
   }
 
   // 문장마다 근거 자료를 각주로 (자료가 여럿이면 각주도 여럿 → 참고문헌에 모두 들어감)
-  const footnotes: Footnote[] = [];
-  const used = new Set<string>();
-  let needCheck = 0;
+  const out: DraftPart = { body: "", footnotes: [] as Footnote[], used: [], needCheck: 0 };
   const sentence = (text: string, keys: string[]) => {
-    let t = text.trim();
-    const srcs = [...new Set(keys.map((k) => k.trim().toUpperCase()))].map((k) => byKey.get(k)).filter((s): s is Source => !!s);
     // 근거 자료가 없는 문장은 모두 [보완 필요] (AI 가 붙인 [확인 필요]도 같은 표시로).
     // 도입의 안내 문장은 근거가 필요 없으니, 숫자가 든 문장만 표시한다
-    t = t.replaceAll("[확인 필요]", NEED_CHECK);
-    if (!srcs.length && !t.includes(NEED_CHECK) && (!isIntro || /\d/.test(t))) t = `${t.replace(/\s+$/, "")} ${NEED_CHECK}`;
-    if (t.includes(NEED_CHECK)) needCheck++;
+    let t = text.trim().replaceAll("[확인 필요]", NEED_CHECK);
+    const srcs = find(keys);
+    if (!srcs.length && !t.includes(NEED_CHECK) && (!isIntro || /\d/.test(t))) t = `${t} ${NEED_CHECK}`;
+    if (t.includes(NEED_CHECK)) out.needCheck++;
     for (const s of srcs) {
       const id = newFootnoteId();
-      footnotes.push({ id, text: footnoteCitation(s), sourceId: s.id });
-      used.add(s.title);
+      out.footnotes.push({ id, text: footnoteCitation(s), sourceId: s.id });
+      if (!out.used.includes(s.title)) out.used.push(s.title);
       t += `[^${id}]`;
     }
     return t;
   };
-  const allowHeadings = item.role === "chapter" || (item.role === "section" && item.level === 2);
-  const paragraphs = (list: Para[]) =>
-    list
-      .filter((p) => p.sentences.some((s) => s.text.trim()))
-      .flatMap((p) => [...(allowHeadings && p.heading?.trim() ? [`### ${p.heading.trim()}`] : []), p.sentences.map((s) => sentence(s.text, s.sources)).join(" ")])
-      .join("\n\n");
-
-  const total = { costUsd: 0, input: 0, output: 0 };
-  const spend = (u: { costUsd: number; inputTokens: number; outputTokens: number }) => {
-    total.costUsd += u.costUsd;
-    total.input += u.inputTokens;
-    total.output += u.outputTokens;
-  };
-  const lacking = (reason: string): ChapterDraft => ({ ok: false, chapter, insufficient: true, reason, costUsd: total.costUsd });
-
-  let body = "";
-  if (item.role === "chapter") {
-    const { draft, usage } = await writeChapter({ chapter, research: basis, sources: inputs, kind, target: item.target, signal });
-    spend(usage);
-    if (!draft.enough || !draft.sections.length) return lacking(draft.reason.trim() || "이 장과 관련된 채택 자료가 부족해요.");
-    body = draft.sections.map((sec) => `## ${sec.title.trim()}\n\n${paragraphs(sec.paragraphs)}`).join("\n\n");
-  } else {
-    const ask = {
-      section: chapter,
-      chapter: items.find((i) => i.chapter === item.chapter)?.raw ?? chapter,
-      role: item.role,
-      children: isIntro ? childrenOf(items, index) : [],
-      allowHeadings,
-      research: basis,
-      sources: inputs,
-      signal,
-    };
-    const { draft, usage } = await writeSection({ ...ask, target: item.target });
-    spend(usage);
-    body = paragraphs(draft.paragraphs);
-    if (!isIntro && !draft.enough) return lacking(draft.reason.trim() || "이 절과 관련된 채택 자료가 부족해요.");
-    if (!body) throw new Error("AI가 빈 글을 보냈어요. 다시 시도해 주세요.");
-    // 목표보다 많이 짧으면 한 번만 이어 쓴다 (실패하면 처음 받은 글을 그대로 씀)
-    const left = item.target - countChars(body);
-    if (!isIntro && countChars(body) < item.target * SHORT && Date.now() - started < 120_000) {
-      try {
-        const more = await writeSection({ ...ask, target: left, already: body.replace(/\[\^[a-z0-9]+\]/g, "") });
-        spend(more.usage);
-        const extra = more.draft.enough ? paragraphs(more.draft.paragraphs) : "";
-        if (extra) body = `${body}\n\n${extra}`;
-      } catch {
-        // 이어 쓰기는 덤이라 실패해도 처음 글을 돌려준다
-      }
-    }
-  }
-
-  if (!isIntro && !used.size) return lacking("채택 자료에서 이 부분의 근거를 찾지 못했어요.");
-  return {
-    ok: true,
-    chapter,
-    body,
-    footnotes,
-    target: item.target,
-    chars: countChars(body),
-    used: [...used],
-    needCheck,
-    costUsd: total.costUsd,
-    tokens: { input: total.input, output: total.output },
-  };
+  const text = paragraphs
+    .map((p) =>
+      p.sentences
+        .filter((s) => s.text.trim())
+        .map((s) => sentence(s.text, s.sources))
+        .join(" ")
+    )
+    .filter(Boolean);
+  if (!text.length) throw new Error("AI가 빈 글을 보냈어요.");
+  out.body = [part.section && `## ${part.section}`, part.heading && `### ${part.heading}`, ...text].filter(Boolean).join("\n\n");
+  return { ok: true, costUsd, ...out };
 }
 
 /** 도입 제목 바로 아래 단계의 제목들 */
-function childrenOf(items: ReturnType<typeof outlineItems>, index: number) {
+function childrenOf(items: OutlineItem[], index: number) {
   const out: string[] = [];
   for (let i = index + 1; i < items.length && items[i].chapter === items[index].chapter && items[i].level > items[index].level; i++)
     if (items[i].level === items[index].level + 1) out.push(items[i].raw);

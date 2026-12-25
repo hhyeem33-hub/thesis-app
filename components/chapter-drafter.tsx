@@ -6,38 +6,48 @@ import { CircleAlert, CircleCheck, Eye, Layers, Loader2, RotateCcw, Sparkles } f
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { ChapterDraft } from "@/lib/chapter-draft";
+import { joinParts, type ChapterDraft, type DraftProgress, type PartReply, type PlanReply } from "@/lib/draft-parts";
 import { sectionState, type OutlineItem } from "@/lib/outline-plan";
 import type { Footnote } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export type OkDraft = Extract<ChapterDraft, { ok: true }>;
 export type InsertResult = "done" | "has-text" | "failed";
-type Item = { status: "running" } | (ChapterDraft & { inserted?: boolean });
+/** now 0 = 개요 짜는 중, 1부터 = 그 부분을 쓰는 중 */
+type Running = { status: "running"; now: number; total: number; again?: boolean; progress?: DraftProgress };
+type Item = Running | (ChapterDraft & { inserted?: boolean });
 type Saved = Record<string, Item>;
 
 /** 대략 원화 (1달러 ≈ 1,400원) */
 const won = (usd: number) => `약 ${Math.max(1, Math.round(usd * 1400)).toLocaleString()}원`;
 const num = (v: number) => v.toLocaleString("ko-KR");
+/** "1.2. 연구 목적…" → "1.2절" (번호가 없으면 제목 그대로) */
+const shortName = (raw: string) => {
+  const m = raw.match(/^\d+(?:\.\d+)*/);
+  return m ? `${m[0]}절` : raw;
+};
+const stepText = (name: string, r: Running) =>
+  `${shortName(name)} · ${r.now === 0 ? "개요 짜는 중" : `${r.now}/${r.total} 부분 ${r.again ? "다시 " : ""}쓰는 중`}`;
 const storeKey = (projectId: string) => `section-drafts:${projectId}`;
 
 const selectClass =
   "h-8 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
-async function requestDraft(projectId: string, chapter: string): Promise<ChapterDraft> {
-  const retry = "원고는 그대로예요 — ‘다시 시도’를 눌러 주세요.";
+/** 개요 하나 또는 부분 하나를 받는다. 서버가 100초 안에 끝내거나 멈춘다 */
+async function ask<T extends PlanReply | PartReply>(chapter: string, body: object): Promise<T> {
+  const fail = (error: string, timeout = false) => ({ ok: false, chapter, error, timeout }) as T;
   try {
     const res = await fetch("/api/write/draft", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId, chapter }),
+      body: JSON.stringify({ chapter, ...body }),
     });
-    if (res.status === 401) return { ok: false, chapter, error: "로그인이 풀렸어요. 다시 로그인해 주세요." };
-    if (res.status === 504 || res.status === 408) return { ok: false, chapter, timeout: true, error: `시간이 너무 오래 걸려 멈췄어요. ${retry}` };
-    if (!res.ok) return { ok: false, chapter, error: `서버가 답하지 못했어요 (${res.status}). ${retry}` };
-    return (await res.json()) as ChapterDraft;
+    if (res.status === 401) return fail("로그인이 풀렸어요. 다시 로그인해 주세요.");
+    if (res.status === 504 || res.status === 408) return fail("시간이 너무 오래 걸려 멈췄어요.", true);
+    if (!res.ok) return fail(`서버가 답하지 못했어요 (${res.status}).`);
+    return (await res.json()) as T;
   } catch {
-    return { ok: false, chapter, error: `연결이 끊겼어요. ${retry}` };
+    return fail("연결이 끊겼어요.");
   }
 }
 
@@ -64,7 +74,7 @@ export function ChapterDrafter({
   const [picked, setPicked] = useState((outline.find((o) => o.role !== "intro") ?? outline[0])?.raw ?? "");
   const [results, setResults] = useState<Saved>({});
   const [queue, setQueue] = useState<{ total: number; done: number; now: string } | null>(null);
-  const [single, setSingle] = useState(false);
+  const [single, setSingle] = useState("");
   const [viewing, setViewing] = useState<OkDraft | null>(null);
   const [confirming, setConfirming] = useState<OkDraft | null>(null);
   const [starting, setStarting] = useState(false);
@@ -72,14 +82,18 @@ export function ChapterDrafter({
   const [replaceAll, setReplaceAll] = useState(false);
   const [inserting, setInserting] = useState(false);
   const stop = useRef(false);
+  const gone = useRef(false);
   const mode = useRef({ insert: false, replace: false });
-  const busy = single || !!queue;
+  const busy = !!single || !!queue;
 
   // 받아 둔 초안은 이 브라우저에도 보관 (새로고침해도 다시 받지 않게)
   useEffect(() => {
     const t = setTimeout(() => {
       try {
         const kept = JSON.parse(localStorage.getItem(storeKey(projectId)) ?? "{}") as Saved;
+        // 쓰다가 닫힌 절은 ‘이어서 쓰기’로 보여 줌
+        for (const [name, v] of Object.entries(kept))
+          if ("status" in v) kept[name] = { ok: false, chapter: name, error: "쓰는 도중에 화면이 닫혔어요.", progress: v.progress };
         setResults((cur) => ({ ...kept, ...cur }));
       } catch {
         // 보관된 것이 없거나 읽을 수 없으면 빈 목록으로 시작
@@ -90,9 +104,9 @@ export function ChapterDrafter({
 
   // 화면을 떠나면 다음 절부터는 쓰지 않음
   useEffect(() => {
-    stop.current = false;
+    gone.current = false;
     return () => {
-      stop.current = true;
+      gone.current = true;
     };
   }, []);
   useEffect(() => {
@@ -109,27 +123,70 @@ export function ChapterDrafter({
     setResults((prev) => {
       const next = { ...prev, [name]: item };
       try {
-        localStorage.setItem(storeKey(projectId), JSON.stringify(Object.fromEntries(Object.entries(next).filter(([, v]) => "ok" in v && v.ok))));
+        localStorage.setItem(storeKey(projectId), JSON.stringify(Object.fromEntries(Object.entries(next).filter(([, v]) => ("ok" in v && v.ok) || !!v.progress?.done.length))));
       } catch {
         // 저장 공간이 없어도 화면에서는 계속 쓸 수 있음
       }
       return next;
     });
 
-  async function runOne(name: string) {
-    set(name, { status: "running" });
-    const r = await requestDraft(projectId, name);
-    set(name, r);
-    return r;
+  /**
+   * 절 하나: 개요 → 부분마다 따로 쓰기 → 합치기.
+   * 부분이 실패하면 그 부분만 한 번 더 해 보고, 그래도 안 되면 거기까지 보관해 다음에 그 부분부터 이어 쓴다.
+   */
+  async function runOne(name: string): Promise<ChapterDraft> {
+    const before = results[name];
+    let progress: DraftProgress | undefined = before && "ok" in before && !before.ok ? before.progress : undefined;
+    const finish = (r: ChapterDraft) => {
+      set(name, r);
+      return r;
+    };
+    async function twice<T extends PlanReply | PartReply>(now: number, total: number, body: object) {
+      const started = Date.now();
+      let r!: T;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        set(name, { status: "running", now, total, again: attempt > 0, progress });
+        r = await ask<T>(name, { projectId, ...body, attempt });
+        if (r.ok || r.insufficient || gone.current) break;
+      }
+      return { r, ms: Date.now() - started };
+    }
+    if (!progress) {
+      const { r, ms } = await twice<PlanReply>(0, 0, { step: "plan" });
+      if (!r.ok) return finish(r);
+      progress = { target: r.target, plan: r.parts, done: [], costUsd: r.costUsd, ms };
+    }
+    while (progress.done.length < progress.plan.length) {
+      const index: number = progress.done.length;
+      const { r, ms }: { r: PartReply; ms: number } = await twice<PartReply>(index + 1, progress.plan.length, {
+        step: "part",
+        plan: progress.plan,
+        index,
+        before: progress.done.map((d) => d.body).join("\n\n"),
+      });
+      if (!r.ok) return finish({ ...r, progress: { ...progress, ms: progress.ms + ms } });
+      progress = {
+        ...progress,
+        done: [...progress.done, { body: r.body, footnotes: r.footnotes, used: r.used, needCheck: r.needCheck }],
+        costUsd: progress.costUsd + r.costUsd,
+        ms: progress.ms + ms,
+      };
+      if (gone.current && progress.done.length < progress.plan.length) return finish({ ok: false, chapter: name, error: "화면을 떠나서 멈췄어요.", progress });
+    }
+    return finish(joinParts(name, progress));
   }
 
   async function one(name: string) {
-    setSingle(true);
+    setSingle(name);
     const r = await runOne(name);
-    setSingle(false);
-    if (r.ok) setViewing(r);
-    else if (r.insufficient) toast.warning(`‘${name}’ — 채택 자료가 부족해요`, { description: r.reason });
-    else toast.error(r.timeout ? "시간이 초과됐어요" : "초안을 받지 못했어요", { description: r.error, action: { label: "다시 시도", onClick: () => void one(name) } });
+    setSingle("");
+    if (gone.current) return;
+    if (r.ok) {
+      // 다 쓰면 그 절 자리에 넣는다 (이미 글이 있으면 ‘기존 글을 바꿀까요?’를 먼저 물음)
+      setViewing(r);
+      await insert(r, false);
+    } else if (r.insufficient) toast.warning(`‘${name}’ — 채택 자료가 부족해요`, { description: r.reason });
+    else toast.error(r.timeout ? "시간이 초과됐어요" : "초안을 받지 못했어요", { description: `${r.error} 원고는 그대로예요. 목록에서 다시 시도해 주세요.` });
   }
 
   /** 하나씩 차례로. 하나가 실패해도 다음으로 넘어간다 */
@@ -141,13 +198,13 @@ export function ChapterDrafter({
     let cost = 0;
     let done = 0;
     for (const name of names) {
-      if (stop.current) break;
+      if (stop.current || gone.current) break;
       setQueue({ total: names.length, done, now: name });
       const r = await runOne(name);
-      if ("costUsd" in r) cost += r.costUsd;
+      cost += "costUsd" in r ? r.costUsd : (r.progress?.costUsd ?? 0);
       if (r.ok) {
         ok++;
-        if (mode.current.insert && !stop.current && (await onInsert(r, { replace: mode.current.replace, quiet: true })) === "done") {
+        if (mode.current.insert && !gone.current && (await onInsert(r, { replace: mode.current.replace, quiet: true })) === "done") {
           put++;
           set(name, { ...r, inserted: true });
         }
@@ -155,6 +212,7 @@ export function ChapterDrafter({
       done++;
     }
     setQueue(null);
+    if (gone.current) return;
     const text = `초안 ${ok}개 받음 · 원고에 넣음 ${put}개${bad ? ` · 못 받음 ${bad}개` : ""}`;
     const description = `${won(cost)} 썼어요.${bad ? " ‘못 받은 절만 다시 쓰기’를 눌러 보세요." : ""}${ok > put ? " 넣지 않은 초안은 ‘미리보기’에서 확인하고 넣어 주세요." : ""}`;
     if (bad) toast.warning(text, { description });
@@ -188,6 +246,9 @@ export function ChapterDrafter({
     const r = results[o.raw];
     return r && "ok" in r && !r.ok;
   });
+  const nowName = queue?.now ?? single;
+  const nowItem = nowName ? results[nowName] : undefined;
+  const nowText = nowItem && "status" in nowItem ? stepText(nowName, nowItem) : nowName;
   const old = confirming && states[outline.findIndex((o) => o.raw === confirming.chapter)];
 
   return (
@@ -198,7 +259,7 @@ export function ChapterDrafter({
         </p>
         <p className="text-xs text-muted-foreground">
           <b>채택한 자료 {adoptedCount}개</b>만 근거로, <b>나의 관점</b>에 맞춰 절 하나씩 써요. 문장마다 근거 자료가 각주로 달리고, 자료에
-          없는 내용은 [보완 필요]로 표시돼요. 한 절에 약 10~20원.
+          없는 내용은 [보완 필요]로 표시돼요. 한 절을 1,000자 안팎씩 여러 부분으로 나눠 써요. 한 절에 약 10~40원.
         </p>
       </div>
 
@@ -236,6 +297,11 @@ export function ChapterDrafter({
               </Button>
             )}
           </div>
+          {single && (
+            <p className="inline-flex items-center gap-2 rounded-md border bg-card p-2.5" role="status">
+              <Loader2 className="size-4 animate-spin" /> {nowText}
+            </p>
+          )}
           {queue && (
             <div className="flex flex-col gap-1.5 rounded-md border bg-card p-2.5" role="status">
               <div className="flex items-center gap-2">
@@ -243,7 +309,7 @@ export function ChapterDrafter({
                   <b>
                     {queue.done}/{queue.total}
                   </b>{" "}
-                  · 지금 쓰는 절: {queue.now}
+                  · {nowText}
                 </span>
                 <Button
                   size="xs"
@@ -279,7 +345,7 @@ export function ChapterDrafter({
                 </span>
                 {it && "status" in it && (
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                    <Loader2 className="size-3.5 animate-spin" /> 쓰는 중…
+                    <Loader2 className="size-3.5 animate-spin" /> {it.now === 0 ? "개요 짜는 중" : `${it.now}/${it.total} 부분`}
                   </span>
                 )}
                 {done?.inserted && (
@@ -294,19 +360,22 @@ export function ChapterDrafter({
                 )}
                 {bad && (
                   <Button size="xs" variant="outline" onClick={() => one(o.raw)} disabled={busy || disabled}>
-                    <RotateCcw /> 다시 시도
+                    <RotateCcw /> {bad.progress ? `${bad.progress.done.length + 1}/${bad.progress.plan.length} 부분 다시 시도` : "다시 시도"}
                   </Button>
                 )}
               </div>
               <p className="text-xs text-muted-foreground tabular-nums">
                 목표 {num(o.target)}자{o.role === "intro" && " (짧은 도입)"} / 결과{" "}
                 {done ? <b className={cn(done.chars < o.target * 0.7 && o.role !== "intro" ? "text-primary" : "text-foreground")}>{num(done.chars)}자</b> : "–"}
+                {done?.ms ? ` (${Math.round(done.ms / 1000)}초)` : ""}
                 {" · "}지금 원고 {num(now.chars)}자
               </p>
               {bad && (
                 <p className="mt-0.5 inline-flex items-start gap-1 text-xs">
                   <CircleAlert className={cn("mt-0.5 size-3.5 shrink-0", bad.insufficient ? "text-gold" : "text-destructive")} />
-                  {bad.insufficient ? `채택 자료가 부족해요: ${bad.reason}` : bad.error}
+                  {bad.insufficient
+                    ? `채택 자료가 부족해요: ${bad.reason}`
+                    : `${bad.error}${bad.progress?.done.length ? ` 앞의 ${bad.progress.done.length}개 부분은 보관해 두었어요.` : ""} 원고는 그대로예요.`}
                 </p>
               )}
             </li>
@@ -360,7 +429,8 @@ export function ChapterDrafter({
               <DialogHeader>
                 <DialogTitle>AI 초안 미리보기 · {viewing.chapter}</DialogTitle>
                 <DialogDescription>
-                  목표 {num(viewing.target)}자 / 결과 {num(viewing.chars)}자 · 각주 {viewing.footnotes.length}개 · 근거 자료 {viewing.used.length}개 ·
+                  목표 {num(viewing.target)}자 / 결과 {num(viewing.chars)}자
+                  {viewing.ms ? ` · ${viewing.parts}개 부분 · ${Math.round(viewing.ms / 1000)}초` : ""} · 각주 {viewing.footnotes.length}개 · 근거 자료 {viewing.used.length}개 ·
                   [보완 필요] {viewing.needCheck}곳 · {won(viewing.costUsd)}.{" "}
                   {"inserted" in viewing ? "원고에 넣은 초안이에요." : "아직 원고에 들어가지 않았어요."}
                 </DialogDescription>

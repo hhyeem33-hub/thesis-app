@@ -53,6 +53,7 @@ import {
 import type { AiDraftRecord, Bib, DocVersion, Footnote, Source, ThesisDoc } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MYEONGJO_CSS, tableCaption } from "@/lib/export-doc";
+import { renewIds } from "@/lib/draft-parts";
 import { outlineItems, placeSection, sectionState } from "@/lib/outline-plan";
 import { missingBib } from "@/lib/writing";
 import { parseTable } from "@/lib/table";
@@ -398,11 +399,13 @@ export function WriteEditor({
         setVersions((v) => [kept.version, ...v]);
       }
     }
+    // 원고에 이미 있는 각주와 id 가 겹치면 새 id 로 (번호는 본문 순서대로 다시 매겨짐)
+    const fresh = renewIds(d, new Set(before.footnotes.map((f) => f.id)));
     const put = (cur: ThesisDoc): ThesisDoc => ({
       ...cur,
-      body: placeSection(cur.body, sectionItems, index, d.body),
+      body: placeSection(cur.body, sectionItems, index, fresh.body),
       // 예전 각주는 지우지 않고 그대로 둔다 (본문에서 안 쓰는 각주로 남음)
-      footnotes: [...cur.footnotes, ...d.footnotes.filter((f) => !cur.footnotes.some((x) => x.id === f.id))],
+      footnotes: [...cur.footnotes, ...fresh.footnotes],
     });
     // 저장하는 동안 고친 글도 잃지 않게, 지금 원고(latest)에 넣어 저장하고 화면에도 같은 방식으로 넣는다
     const base = latest.current;
