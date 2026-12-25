@@ -125,7 +125,7 @@ export function FinalTidy({
     setError("");
     if (!cur.current) {
       setBusy("지금 원고를 히스토리에 저장하고, 고칠 곳을 찾는 중");
-      const s = await call<StartReply>({ projectId, step: "start" });
+      const s = await twice<StartReply>({ projectId, step: "start" });
       if (!s.ok) {
         setBusy(null);
         return setError(s.error);
@@ -161,7 +161,7 @@ export function FinalTidy({
     }
     setBusy("각주·참고문헌을 맞추고 저장하는 중");
     const c = cur.current!;
-    const f = await call<{ ok: true; report: TidyReport }>({
+    const f = await twice<{ ok: true; report: TidyReport }>({
       projectId,
       step: "finish",
       base: c.start.base,
